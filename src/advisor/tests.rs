@@ -95,3 +95,27 @@ fn budget_and_levels() {
     d.held.push("HeraManaBoon".into());
     assert_eq!(pick(&d), Some(1));
 }
+#[test]
+fn every_aspect_has_a_distinct_plan_and_two_hammers() {
+    use crate::plans::{aspect, weapon};
+    let mut keys = BTreeSet::new();
+    let mut aspects = BTreeSet::new();
+    let mut weapons = std::collections::BTreeMap::new();
+    for p in PLANS {
+        assert!(keys.insert(p.key));
+        assert!(aspects.insert(p.aspect));
+        *weapons.entry(p.weapon).or_insert(0) += 1;
+        assert!(
+            !aspect(p.aspect).starts_with("Unknown") && !weapon(p.weapon).starts_with("Unknown")
+        );
+        assert!(p.hammers.len() >= 2);
+        for g in p.goals {
+            assert!(!g.1.is_empty());
+            for id in g.1 {
+                assert!(god(id).is_some(), "{id}");
+            }
+        }
+    }
+    assert_eq!(weapons.len(), 6);
+    assert!(weapons.values().all(|n| *n == 4));
+}

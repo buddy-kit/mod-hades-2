@@ -425,6 +425,238 @@ pub const PLANS: &[Plan] = &[
         ],
         duo: None,
     },
+    Plan {
+        key: "anubis",
+        name: "Shade Army",
+        weapon: "WeaponStaffSwing",
+        aspect: "StaffRaiseDeadAspect",
+        play: "Send your shades into the pack. Use Attack to spread effects while you stay clear of enemy swings.",
+        goals: &[
+            Goal(
+                "Spread damage across the pack",
+                &["HeraWeaponBoon", "ZeusWeaponBoon", "HestiaWeaponBoon"],
+            ),
+            Goal(
+                "Slow advancing enemies",
+                &["DemeterCastBoon", "ApolloCastBoon"],
+            ),
+            GAIN,
+            Goal(
+                "Add pressure with Specials",
+                &["HephaestusSpecialBoon", "ZeusSpecialBoon"],
+            ),
+        ],
+        hammers: &[
+            "StaffRaiseDeadDoubleTrait",
+            "StaffRaiseDeadBigTrait",
+            "StaffLoneShadeRallyTrait",
+        ],
+        duo: None,
+    },
+    Plan {
+        key: "artemis",
+        name: "Riposte",
+        weapon: "WeaponDagger",
+        aspect: "DaggerBlockAspect",
+        play: "Time your Ω Attack to parry an incoming strike. Answer with a close-range Ω Special while the critical bonus is active.",
+        goals: &[
+            Goal(
+                "Multiply the close volley",
+                &["AphroditeSpecialBoon", "ApolloSpecialBoon"],
+            ),
+            GAIN,
+            Goal(
+                "Strengthen your opening hit",
+                &["HeraWeaponBoon", "ApolloWeaponBoon"],
+            ),
+            Goal(
+                "Hold targets at close range",
+                &["DemeterCastBoon", "AphroditeCastBoon"],
+            ),
+        ],
+        hammers: &[
+            "DaggerSpecialReturnTrait",
+            "DaggerChargeStageSkipTrait",
+            "DaggerBlinkAoETrait",
+        ],
+        duo: None,
+    },
+    Plan {
+        key: "morrigan",
+        name: "Threefold",
+        weapon: "WeaponDagger",
+        aspect: "DaggerTripleAspect",
+        play: "Aim your three-hit Attack through clustered foes. Send the heavy Special through a crowd before closing in.",
+        goals: &[
+            Goal("Widen the three-hit sweep", &["ApolloWeaponBoon"]),
+            Goal(
+                "Get repeated hits in flight",
+                &["HestiaSpecialBoon", "PoseidonSpecialBoon"],
+            ),
+            Goal(
+                "Catch a group in the sweep",
+                &["AphroditeCastBoon", "DemeterCastBoon"],
+            ),
+            GAIN,
+        ],
+        hammers: &[
+            "DaggerTripleRepeatWomboTrait",
+            "DaggerTripleBuffTrait",
+            "DaggerTripleHomingSpecialTrait",
+        ],
+        duo: None,
+    },
+    Plan {
+        key: "supay",
+        name: "Devil Sparks",
+        weapon: "WeaponTorch",
+        aspect: "TorchAutofireAspect",
+        play: "Keep moving past enemies to land Rush hits. Let automatic fire cover your retreat and place a Cast at the turn.",
+        goals: &[
+            Goal(
+                "Deal damage on the move",
+                &["PoseidonSprintBoon", "ZeusSprintBoon", "HestiaSprintBoon"],
+            ),
+            Goal(
+                "Add damage to automatic hits",
+                &["HestiaWeaponBoon", "PoseidonWeaponBoon"],
+            ),
+            Goal("Control your turn", &["DemeterCastBoon", "ApolloCastBoon"]),
+            Goal(
+                "Tag foes with the Special",
+                &["HeraSpecialBoon", "ZeusSpecialBoon"],
+            ),
+        ],
+        hammers: &["TorchAutofireSprintTrait", "TorchSpecialSpeedTrait"],
+        duo: None,
+    },
+    Plan {
+        key: "nergal",
+        name: "Iron Core",
+        weapon: "WeaponAxe",
+        aspect: "AxeRallyAspect",
+        play: "Tag a group with Hitch and push heavy Attacks through the front line. Use the Cast to buy time for the next swing.",
+        goals: &[
+            Goal(
+                "Boost the first heavy hit",
+                &["HeraWeaponBoon", "ApolloWeaponBoon", "AphroditeWeaponBoon"],
+            ),
+            Goal("Guard your wind-up", &["DemeterCastBoon", "ApolloCastBoon"]),
+            Goal("Recover between swings", &["HermesWeaponBoon"]),
+            GAIN,
+        ],
+        hammers: &["AxeRallyFrenzyTrait", "AxeRallyFirstStrikeTrait"],
+        duo: None,
+    },
+    Plan {
+        key: "hel",
+        name: "Undertow",
+        weapon: "WeaponLob",
+        aspect: "LobGunAspect",
+        play: "Keep regular fire on the target for repeated waves. Send out a homing Ω Special to pressure enemies outside the firing line.",
+        goals: &[
+            Goal("Add a wave to rapid hits", &["PoseidonWeaponBoon"]),
+            Goal(
+                "Add a curse on Special",
+                &["ZeusSpecialBoon", "HeraSpecialBoon"],
+            ),
+            Goal(
+                "Trap foes in the firing line",
+                &["DemeterCastBoon", "AphroditeCastBoon"],
+            ),
+            GAIN,
+        ],
+        hammers: &[
+            "LobGunAttackDoublerTrait",
+            "LobGunBounceTrait",
+            "LobGunAttackRangeTrait",
+        ],
+        duo: None,
+    },
+    Plan {
+        key: "selene",
+        name: "Sky Fall",
+        weapon: "WeaponSuit",
+        aspect: "SuitHexAspect",
+        play: "Spend Magick on Ω moves to charge Sky Fall. Focus your Attacks on the marked target while the Hex is active.",
+        goals: &[
+            GAIN,
+            Goal(
+                "Scale charged punches",
+                &["AphroditeWeaponBoon", "HeraWeaponBoon", "ApolloWeaponBoon"],
+            ),
+            Goal(
+                "Spread a curse with rockets",
+                &["HestiaSpecialBoon", "ZeusSpecialBoon"],
+            ),
+            Goal(
+                "Hold the marked target",
+                &["DemeterCastBoon", "ApolloCastBoon"],
+            ),
+        ],
+        hammers: &[
+            "SuitFullChargeTrait",
+            "SuitSpecialStartUpTrait",
+            "SuitAttackSizeTrait",
+        ],
+        duo: None,
+    },
+    Plan {
+        key: "nyx",
+        name: "Nightspawn",
+        weapon: "WeaponSuit",
+        aspect: "SuitMarkCritAspect",
+        play: "Use the Ω Sprint to bring out Nightspawn. Line up the split Attacks and fire rockets into groups.",
+        goals: &[
+            Goal(
+                "Reward each repeated hit",
+                &["PoseidonWeaponBoon", "HestiaWeaponBoon"],
+            ),
+            GAIN,
+            Goal(
+                "Spread damage with rockets",
+                &["HeraSpecialBoon", "ZeusSpecialBoon"],
+            ),
+            Goal(
+                "Group targets for both attacks",
+                &["AphroditeCastBoon", "DemeterCastBoon"],
+            ),
+        ],
+        hammers: &[
+            "SuitAttackSpeedTrait",
+            "SuitSpecialConsecutiveHitTrait",
+            "SuitAttackRangeTrait",
+        ],
+        duo: None,
+    },
+    Plan {
+        key: "shiva",
+        name: "Worldbreaker",
+        weapon: "WeaponSuit",
+        aspect: "SuitComboAspect",
+        play: "Build your combo with quick hits. Wait for a safe opening to land the heavy Ω Attack at close range.",
+        goals: &[
+            Goal(
+                "Amplify the big hit",
+                &["AphroditeWeaponBoon", "ApolloWeaponBoon", "HeraWeaponBoon"],
+            ),
+            GAIN,
+            Goal(
+                "Hold a target in reach",
+                &["DemeterCastBoon", "AphroditeCastBoon"],
+            ),
+            Goal(
+                "Add a curse between punches",
+                &["ZeusSpecialBoon", "HeraSpecialBoon"],
+            ),
+        ],
+        hammers: &[
+            "SuitComboThresholdTrait",
+            "SuitComboBlockBuffTrait",
+            "SuitComboForwardRocketTrait",
+        ],
+        duo: None,
+    },
 ];
 pub fn weapon(id: &str) -> &str {
     match id {
@@ -489,6 +721,27 @@ pub fn god(id: &str) -> Option<&'static str> {
 }
 pub fn label(id: &str) -> String {
     let name = match id {
+        "StaffRaiseDeadDoubleTrait" => "Mirrored Ankh",
+        "StaffRaiseDeadBigTrait" => "Soulfilled Ankh",
+        "StaffLoneShadeRallyTrait" => "Pharaoh Etchings",
+        "DaggerBlinkAoETrait" => "Sweeping Ambush",
+        "DaggerTripleRepeatWomboTrait" => "Banshee Brand",
+        "DaggerTripleBuffTrait" => "Phantom Brand",
+        "DaggerTripleHomingSpecialTrait" => "Sinister Pinion",
+        "TorchAutofireSprintTrait" => "Demonic Cell",
+        "AxeRallyFrenzyTrait" => "Iron Core",
+        "AxeRallyFirstStrikeTrait" => "Heaven Splitter",
+        "LobGunAttackDoublerTrait" => "Helheim Charge",
+        "LobGunBounceTrait" => "Leering Glance",
+        "LobGunAttackRangeTrait" => "Garmr Gaze",
+        "SuitFullChargeTrait" => "World Collider",
+        "SuitAttackSizeTrait" => "Reaper Frame",
+        "SuitSpecialConsecutiveHitTrait" => "Ripper Rockets",
+        "SuitAttackRangeTrait" => "Siege Frame",
+        "SuitComboThresholdTrait" => "Nirvana Engine",
+        "SuitComboBlockBuffTrait" => "Counter Supreme",
+        "SuitComboForwardRocketTrait" => "Elephant Rockets",
+
         "TrialUpgrade" => "Chaos",
         "HermesUpgrade" => "Hermes",
         "RoomMoneyDrop" => "Gold",
