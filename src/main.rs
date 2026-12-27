@@ -1,4 +1,5 @@
 mod advisor;
+mod bridge;
 mod collector;
 mod model;
 mod paths;
@@ -17,6 +18,7 @@ use std::{
 fn main() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     match args.first().and_then(|a| a.to_str()) {
+        Some("--bridge") => bridge::serve(&args[1..])?,
         Some("--buddy-plugin-ui") => ui::serve()?,
         Some("--buddy-plugin-info") => println!(
             "{}",
