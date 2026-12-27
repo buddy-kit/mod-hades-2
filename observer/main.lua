@@ -1,0 +1,143 @@
+-- Local presentation adapter. The Rust process owns the recommendations.
+local game = rom.game
+local dir = _PLUGIN.plugins_data_mod_folder_path .. "/"
+local offer, hint = dir .. "buddy-offer-v1.txt", dir .. "buddy-hint-v1.txt"
+local revision = os and os.time and os.time() * 10000 or 0
+local request, pending, message, pulse
+local checked, updated = -1, -1
+local pack_results = table.pack or function(...) return {n = select('#', ...), ...} end
+local unpack_results = table.unpack or unpack
+
+local function write(line)
+    local f = io.open(offer, "wb")
+    if not f then return end
+    f:write(line)
+    f:close()
+end
+
+local function clear()
+    request, pending, message, pulse = nil, nil, nil, nil
+    write("")
+end
+
+local function id(value)
+    if type(value) ~= "string" or not value:match("^[%w_]+$") then return "" end
+    return value
+end
+
+local function snapshot(kind, rows)
+    local hero, held = game.CurrentRun.Hero, {}
+    for _, trait in pairs(hero.Traits or {}) do
+        if type(trait) == "table" and id(trait.Name) ~= "" then
+            held[#held + 1] = trait.Name
+        end
+    end
+    table.sort(held)
+    local hp = math.floor(hero.Health or 0) .. "/" .. math.floor(hero.MaxHealth or 0)
+    return table.concat({kind, hp, table.concat(held, ","), table.concat(rows, "|")}, "|")
+end
+
+local function menu(screen, loot)
+    local rows, blocked = {}, {}
+    for _, index in pairs(screen.BlockedIndexes or {}) do blocked[index] = true end
+    for i, option in ipairs(loot.UpgradeOptions or {}) do
+        local button = screen.Components["PurchaseButton" .. i]
+        if not button or not button.Data then return end
+        local data = button.Data
+        local name = id(data.Name or option.ItemName)
+        if name == "" or option.SecondaryItemName then return end
+        rows[#rows + 1] = table.concat({name, id(data.Rarity or option.Rarity),
+            id(data.TraitToReplace or option.TraitToReplace), blocked[i] and "1" or "0"}, ",")
+    end
+    if #rows < 2 or #rows > 8 then return end
+    local kind = "boon"
+    if loot.Name == "WeaponUpgrade" then kind = "hammer"
+    elseif id(loot.Name):match("^StackUpgrade") then kind = "pom" end
+    return snapshot(kind, rows)
+end
+
+local function doors()
+    if not game.HasHeroTraitValue or game.HasHeroTraitValue("HiddenRoomReward") then return end
+    local rows = {}
+    for _, door in pairs(game.MapState.OfferedExitDoors or {}) do
+        local room = door.Room
+        if door.ReadyToUse and not door.Locked and not door.Unavailable then
+            if not room or room.HideRewardPreview or door.HideRewardPreview or room.RewardPreviewOverride
+                or room.CageRewards or not door.RewardPreviewIconIds or #door.RewardPreviewIconIds ~= 1 then return end
+            local reward = id(room.ChosenRewardType)
+            if reward == "Boon" then reward = id(room.ForceLootName) end
+            if reward == "" or reward == "Devotion" then return end
+            rows[#rows + 1] = reward .. ",,,0"
+        end
+    end
+    if #rows < 2 or #rows > 4 then return end
+    table.sort(rows)
+    return snapshot("door", rows)
+end
+
+local function refresh()
+    local nextOffer = pending and pending()
+    if not nextOffer then
+        if request then clear() end
+        return
+    end
+    if not request or request.body ~= nextOffer then
+        revision = revision + 1
+        request = {body = nextOffer, wire = "1|" .. revision .. "|" .. nextOffer}
+        message, pulse = nil, nil
+        write(request.wire)
+        return
+    end
+    local f = io.open(hint, "rb")
+    if not f then message = nil; return end
+    local text = f:read(18000)
+    f:close()
+    local line, tick, body = (text or ""):match("^([^\n]+)\n(%d+)\n(.*)$")
+    if line ~= request.wire or not body or #body > 500 then message = nil; return end
+    if tick ~= pulse then
+        updated, message = ImGui.GetTime(), body
+        pulse = tick
+    end
+end
+
+local function draw()
+    if not pending then return end
+    local now = ImGui.GetTime()
+    if now - checked >= 0.1 then
+        checked = now
+        if not pcall(refresh) then pcall(clear); return end
+    end
+    if not message or message == "" or now - updated > 1 then return end
+    ImGui.SetNextWindowPos(12, 12)
+    ImGui.SetNextWindowBgAlpha(0.90)
+    local flags = ImGuiWindowFlags.NoDecoration + ImGuiWindowFlags.NoInputs
+        + ImGuiWindowFlags.AlwaysAutoResize + ImGuiWindowFlags.NoSavedSettings
+    if ImGui.Begin("Hades Buddy##choice", flags) then ImGui.TextUnformatted(message) end
+    ImGui.End()
+end
+
+local function install()
+    local util = rom.mods["SGG_Modding-ModUtil"]
+    util.once_loaded.game(function()
+        local function hook(name, after)
+            if not game[name] then return end
+            util.mod.Path.Wrap(name, function(base, ...)
+                pcall(clear)
+                local result = pack_results(base(...))
+                if after then pcall(after, ...) end
+                return unpack_results(result, 1, result.n)
+            end)
+        end
+        hook("CreateBoonLootButtons", function(screen, loot)
+            pending = function() return menu(screen, loot) end
+        end)
+        hook("DoUnlockRoomExits", function() pending = doors end)
+        hook("AttemptRerollDoor", function() pending = doors end)
+        for _, name in ipairs({"DestroyBoonLootButtons", "CloseUpgradeChoiceScreen",
+                "HandleUpgradeChoiceSelection", "RerollBoonLoot", "StartRoom", "LeaveRoom",
+                "AttemptUseDoor", "NemesisTakeRoomExit"}) do hook(name) end
+        rom.gui.add_always_draw_imgui(draw)
+        pcall(clear)
+    end)
+end
+rom.mods.on_all_mods_loaded(install)
