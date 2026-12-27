@@ -12,6 +12,14 @@ With Buddy 0.2.0 installed, unpack the matching local test archive and run `sh i
 
 The game can run on the same Mac or SteamOS machine. Checkpoints refresh while the plugin is open. They do not prove which menu or exits are currently visible. The planner supports manual door comparisons. The [optional SteamOS observer](observer/README.md) can supply visible choices to the same engine for experimental in-game hints. No game inputs are sent.
 
+## Watch a run
+
+On both devices open Settings → Connections. For a trusted Buddy device choose **Share & follow Hades II** on each side. Otherwise create a code on one, enter it on the other and approve the matching device ID. This shares local Hades II recordings only. Disconnecting stops future access and retains previously received segments. Buddy 0.2.0 allows one active game sync worker per identity. Close a running Ravenswatch viewer or recorder before expecting Hades II sync.
+
+Open the plugin on the gaming device or use the installed executable as a launch wrapper, `"/absolute/path/to/hades2-buddy" --play -- %command%`. Keep existing launch options intact. The optional observer bridge also records. Use only one launcher. In **Chronicle** on the viewer open the source selector and pick the device marked Live. Follow latest tracks newly saved checkpoints. Earlier and Later review the recording. Live means an open segment, not a guaranteed connection. Closing the recorder archives a segment. A restarted game may have several segments. Save updates, including Steam Cloud changes, are observations, not frame-by-frame gameplay. Files in the game data directory remain local.
+
+For headless setups use `--peers id`, `--peers share ID` on the source, `--peers follow ID` on the receiver, or `--peers forget ID` to revoke this game only. Verify each device ID independently. `--watch` also records and serves. A different game may own the shared worker until it exits.
+
 ## Experimental Mac overlay
 
 On macOS 14 or newer, select a plan in Builds, mark any held boons, then use **Settings → Start overlay**. The first manual start asks macOS for Screen Recording access. If macOS requires a restart, reopen Buddy after granting access. Use **Stop overlay** to end capture.

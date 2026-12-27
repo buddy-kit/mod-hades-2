@@ -4,7 +4,13 @@ version = "0.1.0-alpha.1"
 edition = "2024"
 publish = false
 
+[dev-dependencies]
+buddy-net = {path="../Buddy/rust/buddy-net", features=["test-support"]}
+iroh = "1.4.1"
+
 [dependencies]
+buddy-net = {path="../Buddy/rust/buddy-net"}
+tokio = {version="1", features=["rt-multi-thread"]}
 adler2 = "2"
 bcdec_rs = "0.2"
 anyhow = "1"

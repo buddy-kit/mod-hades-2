@@ -4,8 +4,10 @@ mod collector;
 mod icons;
 mod model;
 mod paths;
+mod peers;
 mod plans;
 mod recognize;
+mod recordings;
 mod replay;
 mod save;
 mod ui;
@@ -19,7 +21,20 @@ use std::{
 fn main() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     match args.first().and_then(|a| a.to_str()) {
-        Some("--bridge") => bridge::serve(&args[1..])?,
+        Some("--peers") => peers::command(&args[1..])?,
+        Some("--play") if args.get(1).is_some_and(|s| s == "--") => {
+            let mut game = std::process::Command::new(args.get(2).context("missing game command")?)
+                .args(&args[3..])
+                .spawn()?;
+            let recorder = peers::background();
+            let status = game.wait()?;
+            drop(recorder);
+            anyhow::ensure!(status.success(), "game exited with {status}");
+        }
+        Some("--bridge") => {
+            let _recorder = peers::background();
+            bridge::serve(&args[1..])?
+        }
         Some("--buddy-plugin-ui") => ui::serve()?,
         Some("--buddy-plugin-info") => println!(
             "{}",
@@ -104,10 +119,15 @@ fn main() -> Result<()> {
         Some("--watch") => {
             let mut watch = collector::Watch::default();
             let dir = paths::data()?;
+            if let Ok(peer) = peers::replica() {
+                peers::worker(&peer);
+            }
+            let mut rec = recordings::Recorder::open(&dir)?;
             let mut error = String::new();
             loop {
                 match watch.poll() {
                     Ok(Some((slot, p))) => {
+                        rec.observe(slot, &p)?;
                         collector::persist(&p, &dir, slot)?;
                         println!("Profile {slot} · {}", collector::summary(&p));
                         error.clear()

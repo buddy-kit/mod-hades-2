@@ -22,6 +22,8 @@ def notices(target, dest):
         name = package["name"]
         files = [p for p in root.iterdir() if p.is_file() and
                  p.name.lower().startswith(("license", "copying", "notice", "licence"))]
+        if name == "bcdec_rs":
+            files.append(ROOT / "licenses" / "bcdec_rs.txt")
         if name == "epaint_default_fonts":
             files.extend((root / "fonts").glob("*.txt"))
         for project in ("egui", "profiling"):

@@ -4,6 +4,8 @@
 
 ### Added
 
+- Desktop + CLI — Record checkpoint segments with a headless game launcher and follow personal devices in Chronicle. Use Connections to approve Hades II sharing independently.
+
 - Desktop + CLI — Find boon and Hammer icons in the installed game, show them in Builds and Chronicle, and check local art with `--check-art`.
 
 - Desktop + CLI — Read local Hades II checkpoints on macOS and SteamOS. Separate archived nights from current progress and preserve missing choices.
