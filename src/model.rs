@@ -128,7 +128,7 @@ fn night(number: u32, r: &Value) -> Night {
     };
     let outcome = if flag(&r["Cleared"]) == Some(true) {
         "Cleared"
-    } else if r["KilledByName"].is_string() {
+    } else if r["KilledByName"].as_str().is_some_and(|s| !s.is_empty()) {
         "Defeat"
     } else if r["RunResult"].is_number() {
         "Recorded"
@@ -196,6 +196,15 @@ pub fn profile(root: &Value) -> Profile {
             }
             true
         });
+    // CurrentRun can retain the finished night until the next departure.
+    let current = current.and_then(|n| {
+        if matches!(n.outcome.as_str(), "Defeat" | "Cleared") {
+            history.insert(0, n);
+            None
+        } else {
+            Some(n)
+        }
+    });
     Profile {
         revision: num(&root["Revision"]).unwrap_or(0),
         history,
@@ -206,6 +215,16 @@ pub fn profile(root: &Value) -> Profile {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn completed_current_is_history() {
+        for flag in [json!({"KilledByName":"Enemy"}), json!({"Cleared":true})] {
+            let mut run = flag;
+            run["WeaponsCache"] = json!({"WeaponTorch":true});
+            let p = profile(&json!({"CurrentRun":run}));
+            assert!(p.current.is_none());
+            assert_eq!(p.history.len(), 1);
+        }
+    }
     #[test]
     fn no_fabricated_pick() {
         let mut s = Screen {
