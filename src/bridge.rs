@@ -63,10 +63,13 @@ fn response(line: &str) -> Result<String> {
         options,
         ..Default::default()
     };
-    let Some(a) = d.rank()? else {
-        return Ok(String::new());
-    };
-    Ok(format!("{}   /   {}\n{}", p.name, a.title, a.reason))
+    let book = crate::builds::Book::load().unwrap_or_default();
+    crate::builds::run(p, book.selected(), |p| {
+        let Some(a) = d.rank_for(p)? else {
+            return Ok(String::new());
+        };
+        Ok(format!("{}   /   {}\n{}", p.name, a.title, a.reason))
+    })
 }
 fn step(dir: &Path, tick: u64) -> Result<()> {
     let mut line = String::new();

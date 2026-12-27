@@ -50,7 +50,7 @@ impl App {
             if let Some(i) = PLANS.iter().position(|p| p.aspect == n.aspect)
                 && ui.button("Plan from night").clicked()
             {
-                self.select(i);
+                self.choose(i);
                 self.held = n.traits.clone();
                 self.tab = super::Tab::Builds;
                 self.scroll = true;
@@ -87,7 +87,9 @@ impl App {
                         apply(&mut d.held, o)
                     }
                 }
-                d.rank().ok().flatten()
+                crate::builds::run(p, self.editor.book.selected(), |plan| {
+                    d.rank_for(plan).ok().flatten()
+                })
             });
             if let Some(room) = s.room {
                 ui.label(RichText::new(format!("Location {room}")).color(MUTED));
@@ -120,8 +122,16 @@ impl App {
                             && b.index == i
                         {
                             ui.label(
-                                RichText::new(format!("{}   ·   {}", plan.unwrap().name, b.reason))
-                                    .color(GOLD),
+                                RichText::new(format!(
+                                    "{}   ·   {}",
+                                    self.editor
+                                        .book
+                                        .selected()
+                                        .filter(|x| x.aspect == n.aspect)
+                                        .map_or(plan.unwrap().name, |b| b.name.as_str()),
+                                    b.reason
+                                ))
+                                .color(GOLD),
                             );
                         }
                     });

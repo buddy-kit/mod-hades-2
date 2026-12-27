@@ -54,18 +54,25 @@ fn choices(p: &Plan, kind: Kind) -> Vec<String> {
 impl App {
     pub(super) fn set_kind(&mut self, kind: Kind) {
         self.kind = kind;
-        let ids = choices(&PLANS[self.plan], kind);
+        let ids = crate::builds::run(&PLANS[self.plan], self.editor.book.selected(), |p| {
+            choices(p, kind)
+        });
         self.choice = [
-            ids[0].clone(),
+            ids.first().cloned().unwrap_or_default(),
             if kind == Kind::Door || kind == Kind::Shop {
                 "StackUpgrade".into()
             } else {
-                ids[1].clone()
+                ids.get(1).cloned().unwrap_or_default()
             },
         ]
     }
     pub(super) fn planner(&mut self, ui: &mut Ui) {
-        let plan = &PLANS[self.plan];
+        let custom = self.editor.book.selected().cloned();
+        crate::builds::run(&PLANS[self.plan], custom.as_ref(), |plan| {
+            self.show_plan(ui, plan)
+        });
+    }
+    fn show_plan(&mut self, ui: &mut Ui, plan: &Plan) {
         let wide = ui.available_width() > 660.;
         let w = ui.available_width();
         let (r, _) =
@@ -88,11 +95,17 @@ impl App {
             bold(15.),
             MINT,
         );
+        let font = heading(if wide { 37. } else { 29. });
+        let space = w - if wide { 206. } else { 28. };
+        let size = p
+            .layout_no_wrap(plan.name.into(), font.clone(), IVORY)
+            .size()
+            .x;
         p.text(
             pos2(left, r.top() + 30.),
             Align2::LEFT_TOP,
             plan.name,
-            heading(if wide { 37. } else { 29. }),
+            heading(font.size * (space / size).min(1.)),
             IVORY,
         );
         let wrap = w - if wide { 206. } else { 28. };
@@ -125,7 +138,7 @@ impl App {
         for (i, g) in plan.goals.iter().enumerate() {
             self.goal(ui, i + 1, g.0, g.1)
         }
-        self.goal(ui, 5, "Daedalus Hammer", plan.hammers);
+        self.goal(ui, plan.goals.len() + 1, "Daedalus Hammer", plan.hammers);
         if let Some((duo, _, _)) = plan.duo {
             let count = plan.goals[..2]
                 .iter()
@@ -164,6 +177,10 @@ impl App {
             }
         });
         let mut ids = choices(plan, self.kind);
+        if ids.len() < 2 {
+            ui.label("Add another target to compare.");
+            return;
+        }
         if self.kind == Kind::Pom {
             ids.retain(|id| has(&self.held, id));
             if ids.len() < 2 {
@@ -222,7 +239,7 @@ impl App {
             .corner_radius(4.)
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                if let Ok(Some(best)) = d.rank() {
+                if let Ok(Some(best)) = d.rank_for(plan) {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(best.title).color(MINT).font(bold(18.)));
                         ui.label(best.reason);

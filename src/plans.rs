@@ -1,16 +1,16 @@
 //! Original build priorities. Each row is an ordered group of alternatives.
-pub struct Plan {
-    pub key: &'static str,
-    pub name: &'static str,
-    pub weapon: &'static str,
-    pub aspect: &'static str,
-    pub play: &'static str,
-    pub goals: &'static [Goal],
-    pub hammers: &'static [&'static str],
-    pub duo: Option<(&'static str, &'static str, &'static str)>,
+pub struct Plan<'a> {
+    pub key: &'a str,
+    pub name: &'a str,
+    pub weapon: &'a str,
+    pub aspect: &'a str,
+    pub play: &'a str,
+    pub goals: &'a [Goal<'a>],
+    pub hammers: &'a [&'a str],
+    pub duo: Option<(&'a str, &'a str, &'a str)>,
 }
-pub struct Goal(pub &'static str, pub &'static [&'static str]);
-const GAIN: Goal = Goal(
+pub struct Goal<'a>(pub &'a str, pub &'a [&'a str]);
+const GAIN: Goal<'static> = Goal(
     "Recover Magick for the next channel",
     &[
         "HeraManaBoon",
@@ -19,7 +19,7 @@ const GAIN: Goal = Goal(
         "DemeterManaBoon",
     ],
 );
-pub const PLANS: &[Plan] = &[
+pub const PLANS: &[Plan<'static>] = &[
     Plan {
         key: "storm",
         name: "Glorious Disaster",

@@ -73,14 +73,16 @@ fn curses(held: &[String]) -> usize {
         .len()
 }
 impl Decision {
-    pub fn selected(&self) -> Result<&'static Plan> {
+    pub fn selected(&self) -> Result<&'static Plan<'static>> {
         PLANS
             .iter()
             .find(|p| p.key == self.plan)
             .context("unknown build")
     }
     pub fn rank(&self) -> Result<Option<Advice>> {
-        let p = self.selected()?;
+        self.rank_for(self.selected()?)
+    }
+    pub fn rank_for(&self, p: &Plan) -> Result<Option<Advice>> {
         ensure!(
             self.options.len() <= 32 && self.held.len() <= 512,
             "decision too large"

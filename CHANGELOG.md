@@ -4,6 +4,9 @@
 
 ### Added
 
+- Desktop + In-game — Filter by weapon, Aspect and god, save personal builds, choose from three contextual suggestions and use your selected path for matching advice.
+- Desktop + CLI — Import supported BrokenBuilds links or Buddy JSON. Browse, build and type with a controller on macOS and SteamOS.
+
 - Desktop + CLI — Record checkpoint segments with a headless game launcher and follow personal devices in Chronicle. Use Connections to approve Hades II sharing independently.
 
 - Desktop + CLI — Find boon and Hammer icons in the installed game, show them in Builds and Chronicle, and check local art with `--check-art`.

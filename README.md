@@ -12,6 +12,14 @@ With Buddy 0.2.0 installed, unpack the matching local test archive and run `sh i
 
 The game can run on the same Mac or SteamOS machine. Checkpoints refresh while the plugin is open. They do not prove which menu or exits are currently visible. The planner supports manual door comparisons. The [optional SteamOS observer](observer/README.md) can supply visible choices to the same engine for experimental in-game hints. No game inputs are sent.
 
+## Make your own path
+
+In Builds, narrow the list by weapon, Aspect and god. **Mine** limits it to saved paths. Choose **New build** or **Copy path**, pick the weapon and Aspect, then pick a god. Add up to eight boons in priority order and two Hammers. Choose an item again to remove it. Core slots replace their old occupant. Leave Hammers empty to use the Aspect defaults. Suggestions look at the Aspect and shared goals of the 24 curated paths. They are planning ideas, not a guarantee of eligibility. Save & use selects this path for comparisons and matching overlay decisions on this device. Choose a standard path to stop using it. Use Edit build to change or delete it.
+
+Under **Import or share** paste Buddy JSON or a [BrokenBuilds Boon Synergy Explorer](https://brokenbuilds.gg/hades-ii/tools/boon-synergy-explorer) link. The offline importer reads weapon, Aspect and named god boons. Unrecognized slugs, unsupported Hexes and conflicting core slots produce an error. For a link without an Aspect, first pick one. Copy JSON to share the complete path including Hammers. The executable also accepts `--import 'URL_OR_JSON'` with Buddy closed. Builds live in builds-v1.json under native Hades2 data storage. No site login or download is required.
+
+The controller readers follow [Ravenswatch](https://github.com/buddy-kit/mod-ravenswatch) with optional SDL2 on SteamOS and GameController on Mac. D-pad moves focus, the left stick points, the right stick scrolls and the lower face button selects. The right button backs out. Bumpers switch pages, triggers change paths, nights or gods. Use the top button for a new build and the left button for an on-screen keyboard after selecting a field. Names are generated automatically.
+
 ## Watch a run
 
 On both devices open Settings → Connections. For a trusted Buddy device choose **Share & follow Hades II** on each side. Otherwise create a code on one, enter it on the other and approve the matching device ID. This shares local Hades II recordings only. Disconnecting stops future access and retains previously received segments. Buddy 0.2.0 allows one active game sync worker per identity. Close a running Ravenswatch viewer or recorder before expecting Hades II sync.
