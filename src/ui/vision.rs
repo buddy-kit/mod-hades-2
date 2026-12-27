@@ -66,10 +66,7 @@ impl Vision {
                 }
             }
         });
-        self.status = format!(
-            "Watching for Hades II · {} · {} marked boons and upgrades",
-            name, count
-        );
+        self.status = format!("{name}   ·   {count} marked");
         self.child = Some(child);
         Ok(())
     }
@@ -81,42 +78,46 @@ impl App {
             && let Ok(Some(exit)) = child.try_wait()
         {
             vision.child = None;
-            vision.status=match exit.code(){
- Some(77)=>"Screen Recording permission is needed. Enable it in macOS Privacy & Security, then restart the overlay.".into(),
- _=>format!("Overlay stopped ({exit})")
- };
+            vision.status = match exit.code() {
+                Some(77) => {
+                    "Allow Screen Recording in macOS Privacy & Security, then restart the overlay."
+                        .into()
+                }
+                _ => format!("Overlay stopped ({exit})"),
+            };
         }
-        ui.add_space(12.);
+        let build = self.editor.book.selected();
+        let name = build.map_or(PLANS[self.plan].name, |b| &b.name);
+        let running = vision.child.is_some();
+        let loadout = if running {
+            vision.status.clone()
+        } else {
+            format!("{}   ·   {} marked", name, self.held.len())
+        };
         ui.label(
-            RichText::new("Live choices · experimental")
-                .font(super::heading(22.))
-                .color(super::MINT),
+            RichText::new(loadout)
+                .font(super::bold(18.))
+                .color(super::IVORY),
         );
-        ui.label("The Mac helper reads English boon and Hammer titles from the foreground Hades II window using Screen Recording permission. No images are saved or uploaded.");
-        ui.label("Start with your planned loadout. Mark held boons in Builds and restart the overlay after a change. It cannot verify blocked rows or hidden rewards.");
-        if vision.child.is_none() {
-            if ui
-                .button(format!(
-                    "Start overlay · {}",
-                    self.editor
-                        .book
-                        .selected()
-                        .map_or(PLANS[self.plan].name, |b| &b.name)
-                ))
-                .clicked()
-                && let Err(e) = vision.start(
-                    self.plan,
-                    self.held.clone(),
-                    self.editor.book.selected().cloned(),
-                )
-            {
-                vision.status = e.to_string()
+        if running {
+            if self.settings.action(ui, "Stop overlay", "Running") {
+                vision.stop();
             }
-        } else if ui.button("Stop overlay").clicked() {
-            vision.stop()
+        } else if self.settings.action(ui, "Start overlay", "Off  ›")
+            && let Err(e) = vision.start(self.plan, self.held.clone(), build.cloned())
+        {
+            vision.status = e.to_string();
         }
-        if !vision.status.is_empty() {
-            ui.label(&vision.status);
+        if vision.child.is_none() && !vision.status.is_empty() {
+            ui.colored_label(super::GOLD, &vision.status);
         }
+        super::settings::note(
+            ui,
+            "Experimental · Reads English boon and Hammer menus when Hades II is in front. Mark held boons in Builds and restart the overlay after changes.",
+        );
+        super::settings::note(
+            ui,
+            "Requires Screen Recording access. Images stay on this Mac and are never saved.",
+        );
     }
 }

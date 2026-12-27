@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Desktop — Browse General, Connections and Hades II separately in Settings. Use triggers to switch sections and the D-pad to move or adjust values. Each section remembers the selected row. Find Start overlay on Mac and Copy launch command on SteamOS under Hades II.
+
 ### Added
 
 - Desktop — Choose a trusted Buddy device in the header before its first Hades II recording arrives. Follow its latest night or stay on a specific replay.

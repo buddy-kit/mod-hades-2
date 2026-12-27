@@ -242,14 +242,23 @@ impl App {
             };
             TopBottomPanel::bottom("controller").show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.colored_label(MINT, names);
-                    ui.label("Bumpers · pages    Triggers · browse    Sticks · point / scroll");
+                    if self.tab == Tab::Settings {
+                        ui.colored_label(MINT, names.rsplit_once("   ").map_or(names, |s| s.0));
+                        ui.label("D-pad · move / adjust    Triggers · sections    Bumpers · pages");
+                    } else {
+                        ui.colored_label(MINT, names);
+                        ui.label("Bumpers · pages    Triggers · browse    Sticks · point / scroll");
+                    }
                 });
             });
         }
         if pad.back {
             pad.back = false;
-            if self.tab == Tab::Editor && !ctx.wants_keyboard_input() && !Popup::is_any_open(ctx) {
+            if !Popup::is_any_open(ctx)
+                && (self.tab == Tab::Settings
+                    || self.tab == Tab::Editor && !ctx.wants_keyboard_input())
+            {
+                ctx.memory_mut(|m| m.stop_text_input());
                 self.tab = Tab::Builds;
             }
         }
@@ -261,9 +270,13 @@ impl App {
         }
         let page = std::mem::take(&mut pad.page);
         if page != 0 {
+            ctx.memory_mut(|m| m.stop_text_input());
             let tabs = [Tab::Builds, Tab::History, Tab::Settings];
             let i = tabs.iter().position(|t| *t == self.tab).unwrap_or(0);
             self.tab = tabs[(i as isize + page).rem_euclid(3) as usize];
+        }
+        if self.tab == Tab::Settings && !Popup::is_any_open(ctx) {
+            self.settings.direction = pad.focus.take();
         }
         let step = std::mem::take(&mut pad.step);
         if step != 0 && !(self.tab == Tab::History && self.connections.remote()) {
@@ -280,7 +293,7 @@ impl App {
                 Tab::Editor => {
                     self.editor.deity = (self.editor.deity as isize + step).rem_euclid(11) as usize
                 }
-                Tab::Settings => (),
+                Tab::Settings => self.settings.cycle(ctx, step),
             }
             self.scroll = true;
         }
@@ -289,6 +302,86 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn settings_browse_adjust_and_restore_focus() {
+        use buddy_plugin_api::General;
+        for (w, h) in [(480., 320.), (720., 412.), (1180., 800.)] {
+            let ctx = Context::default();
+            setup(&ctx);
+            let mut app = App {
+                tab: Tab::Settings,
+                ..Default::default()
+            };
+            let mut pad = Pad {
+                connected: true,
+                ..Default::default()
+            };
+            let mut prefs = General::default();
+            let mut frame = |sample| {
+                ctx.data_mut(|d| d.insert_temp(Id::new("buddy.general"), prefs));
+                let mut raw = RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(w, h))),
+                    ..Default::default()
+                };
+                pad.process(&mut raw, sample);
+                let out = ctx.run(raw, |ctx| {
+                    app.controls(ctx, &mut pad);
+                    CentralPanel::default().show(ctx, |ui| app.settings_page(ui));
+                    pad.paint(ctx);
+                });
+                let change =
+                    ctx.data_mut(|d| d.remove_temp::<General>(Id::new("buddy.general.change")));
+                if let Some(value) = change {
+                    prefs = value;
+                }
+                let visible = out
+                    .shapes
+                    .iter()
+                    .filter_map(|s| match &s.shape {
+                        Shape::Text(t) if s.clip_rect.contains(t.pos + t.galley.size() * 0.5) => {
+                            Some(t.galley.text().to_owned())
+                        }
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                (change, visible)
+            };
+            let press = |key: usize| {
+                let mut s = Sample::default();
+                s.keys[key] = true;
+                s
+            };
+            let trigger = |side: usize| {
+                let mut s = Sample::default();
+                s.triggers[side] = i16::MAX;
+                s
+            };
+            assert_eq!(frame(Sample::default()).0, None);
+            assert_eq!(frame(press(14)).0.unwrap().scale_step, 1);
+            assert_eq!(frame(press(14)).0, None);
+            assert_eq!(frame(press(12)).0, None);
+            assert_eq!(frame(trigger(0)).0, None);
+            let game = frame(Sample::default()).1;
+            assert!(game.iter().any(|t| t == "In-game overlay"));
+            assert_eq!(frame(trigger(1)).0, None);
+            assert!(frame(press(0)).0.unwrap().prerelease);
+            assert_eq!(frame(press(0)).0, None);
+            assert_eq!(frame(press(12)).0, None);
+            frame(Sample::default());
+            assert_eq!(frame(press(0)).0, None);
+            let mut labels = Vec::new();
+            for _ in 0..24 {
+                labels = frame(Sample::default()).1;
+            }
+            assert!(
+                labels.iter().any(|t| t == "Hide"),
+                "guide out of view at {w}"
+            );
+            frame(press(1));
+            assert!(app.tab == Tab::Builds);
+        }
+    }
+
     #[test]
     fn controller_edges_and_typing() {
         let mut p = Pad::default();
