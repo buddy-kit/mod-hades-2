@@ -15,6 +15,7 @@ pub struct Offer {
     pub chosen: Option<bool>,
 }
 impl Offer {
+    #[cfg(test)]
     pub fn new(id: &str) -> Self {
         Self {
             id: id.into(),
