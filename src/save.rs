@@ -152,6 +152,23 @@ fn decode(data: &[u8]) -> Result<Value> {
 mod tests {
     use super::*;
     #[test]
+    fn accepts_complete_checkpoints_and_rejects_torn_writes() {
+        for (version, padding) in [(17u32, 18usize), (18, 22)] {
+            let lua=b"\x01T\x00\x00\x00\x00\x01\x00\x00\x00S\x09\x00\x00\x00GameStateT\x00\x00\x00\x00\x00\x00\x00\x00";
+            let packed = lz4_flex::block::compress(lua);
+            let mut data = b"SGB1\0\0\0\0".to_vec();
+            data.extend(version.to_le_bytes());
+            data.extend(vec![0; 8 + 4 + padding + 4 + 4 + 4]);
+            data.extend((packed.len() as u32).to_le_bytes());
+            data.extend(packed);
+            let checksum = adler2::adler32_slice(&data[8..]);
+            data[4..8].copy_from_slice(&checksum.to_le_bytes());
+            assert!(decode(&data).unwrap()["GameState"].is_object());
+            data.pop();
+            assert!(decode(&data).is_err());
+        }
+    }
+    #[test]
     fn rejects_incomplete() {
         for n in 0..32 {
             assert!(decode(&b"SGB1____________________________"[..n]).is_err());
