@@ -1,6 +1,7 @@
 mod advisor;
 mod bridge;
 mod collector;
+mod icons;
 mod model;
 mod paths;
 mod plans;
@@ -24,6 +25,17 @@ fn main() -> Result<()> {
             "{}",
             serde_json::json!({"id":"hades2","version":env!("CARGO_PKG_VERSION"),"api":buddy_plugin_api::PROTOCOL})
         ),
+        Some("--check-art") => {
+            let root = paths::content().context("missing game content")?;
+            let traits = icons::catalog(&root)?;
+            let art = icons::load(&root, &traits)?;
+            println!(
+                "{} traits · {} icons · Heaven Strike {:?}",
+                traits.len(),
+                art.len(),
+                art.get("ZeusWeaponBoon").map(|img| img.size)
+            );
+        }
         Some("--inspect" | "--export") => {
             let p = if let Some(path) = args.get(1) {
                 collector::load(path.as_ref())?

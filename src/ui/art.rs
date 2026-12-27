@@ -160,3 +160,109 @@ pub fn diamond(p: &Painter, c: Pos2, r: f32, col: Color32, selected: bool) {
         star(p, c, r * 0.66, MINT)
     }
 }
+pub fn icon(ui: &Ui, id: &str, r: Rect, tint: Color32) {
+    let p = ui.painter();
+    p.rect_filled(r, 6., INK);
+    let key = Id::new(("sprite", id));
+    let tex = ui
+        .ctx()
+        .data(|d| d.get_temp::<TextureHandle>(key))
+        .or_else(|| {
+            let img = crate::icons::IMAGES.get()?.get(id)?;
+            let handle = ui
+                .ctx()
+                .load_texture(id, img.clone(), TextureOptions::LINEAR);
+            ui.ctx().data_mut(|d| d.insert_temp(key, handle.clone()));
+            Some(handle)
+        });
+    if let Some(t) = tex {
+        p.image(
+            t.id(),
+            r.shrink(1.),
+            Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
+            Color32::WHITE,
+        );
+    } else {
+        diamond(p, r.center(), r.height() * 0.39, tint, false);
+        p.text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            crate::plans::god(id)
+                .unwrap_or(id)
+                .chars()
+                .next()
+                .unwrap_or('?'),
+            bold(r.height() * 0.39),
+            tint,
+        );
+    }
+    p.rect_stroke(
+        r,
+        6.,
+        Stroke::new(1.2_f32, tint.gamma_multiply(0.8)),
+        StrokeKind::Inside,
+    );
+}
+
+pub fn card(ui: &mut Ui, id: &str, detail: &str, selected: bool, width: f32) -> Response {
+    let tint = match crate::plans::god(id) {
+        Some("Zeus") => Color32::from_rgb(183, 218, 255),
+        Some("Hera") => LILAC,
+        Some("Hestia" | "Ares") => Color32::from_rgb(255, 154, 132),
+        Some("Demeter" | "Poseidon") => Color32::from_rgb(133, 222, 239),
+        Some("Aphrodite") => Color32::from_rgb(255, 157, 209),
+        _ => GOLD,
+    };
+    let height = if detail.is_empty() { 38. } else { 53. };
+    let (r, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    if ui.is_rect_visible(r) {
+        let active = selected || response.hovered() || response.has_focus();
+        let p = ui.painter_at(r);
+        let c = if active { MINT } else { tint };
+        p.rect_filled(
+            r,
+            5.,
+            if selected {
+                JADE
+            } else {
+                Color32::from_rgb(12, 14, 28)
+            },
+        );
+        p.rect_stroke(
+            r,
+            5.,
+            Stroke::new(
+                if active { 1.6_f32 } else { 0.8 },
+                if active { MINT } else { LINE },
+            ),
+            StrokeKind::Inside,
+        );
+        let ir = Rect::from_min_size(r.min + vec2(4., 4.), Vec2::splat(height - 8.));
+        icon(ui, id, ir, c);
+        let x = r.left() + height + 4.;
+        let label = crate::plans::label(id);
+        let font = bold(if width < 172. { 13. } else { 15. });
+        let name = p.layout_no_wrap(label, font, if selected { MINT } else { IVORY });
+        let mut size = name.size();
+        let limit = r.right() - x - 5.;
+        if size.x > limit && limit > 0. {
+            size *= limit / size.x;
+        }
+        let y = r.center().y - if detail.is_empty() { 0. } else { 9. };
+        if name.size().x > limit {
+            p.text(
+                pos2(x, y),
+                Align2::LEFT_CENTER,
+                crate::plans::label(id),
+                bold(size.y.max(11.) * 0.83),
+                IVORY,
+            );
+        } else {
+            p.galley(pos2(x, y - size.y / 2.), name, IVORY);
+        }
+        if !detail.is_empty() {
+            p.text(pos2(x, y + 18.), Align2::LEFT_CENTER, detail, bold(13.), c);
+        }
+    }
+    response.on_hover_text(crate::plans::label(id))
+}

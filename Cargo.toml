@@ -6,6 +6,7 @@ publish = false
 
 [dependencies]
 adler2 = "2"
+bcdec_rs = "0.2"
 anyhow = "1"
 buddy-plugin-api = { path = "../Buddy/rust/plugin-api" }
 directories = "6"

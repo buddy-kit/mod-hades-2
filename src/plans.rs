@@ -699,6 +699,11 @@ pub fn aspect(id: &str) -> &str {
     }
 }
 pub fn god(id: &str) -> Option<&'static str> {
+    if let Some(t) = crate::icons::CATALOG.get().and_then(|c| c.get(id))
+        && crate::icons::GODS.contains(&t.source)
+    {
+        return Some(t.source);
+    }
     match id {
         "FireballManaSpecialBoon" | "BurnStackBoon" | "CastProjectileBoon" => Some("Hestia"),
         "CastNovaBoon" => Some("Demeter"),
@@ -720,6 +725,9 @@ pub fn god(id: &str) -> Option<&'static str> {
     }
 }
 pub fn label(id: &str) -> String {
+    if let Some(t) = crate::icons::CATALOG.get().and_then(|c| c.get(id)) {
+        return t.name.clone();
+    }
     let name = match id {
         "StaffRaiseDeadDoubleTrait" => "Mirrored Ankh",
         "StaffRaiseDeadBigTrait" => "Soulfilled Ankh",

@@ -99,6 +99,8 @@ impl App {
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal_wrapped(|ui| {
+                            let (r, _) = ui.allocate_exact_size(Vec2::splat(46.), Sense::hover());
+                            icon(ui, &o.id, r, if chosen { MINT } else { GOLD });
                             ui.label(
                                 RichText::new(label(&o.id))
                                     .font(bold(18.))
@@ -137,13 +139,7 @@ impl App {
                 .iter()
                 .filter(|k| k.ends_with("Boon") || k.ends_with("Keepsake") || k.ends_with("Trait"))
             {
-                ui.add(
-                    Button::new(label(k))
-                        .fill(PANEL)
-                        .wrap_mode(TextWrapMode::Extend)
-                        .sense(Sense::hover()),
-                )
-                .on_hover_text(k);
+                card(ui, k, "", false, 178.).on_hover_text(k);
             }
         });
     }

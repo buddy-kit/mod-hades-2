@@ -46,6 +46,19 @@ struct App {
 }
 impl App {
     fn start(ctx: &Context) -> Self {
+        let paint = ctx.clone();
+        std::thread::spawn(move || {
+            use crate::icons::*;
+            if let Some(root) = crate::paths::content()
+                && let Ok(catalog) = catalog(&root)
+            {
+                let entries = CATALOG.get_or_init(|| catalog);
+                let _ = IMAGES.set(load(&root, entries).unwrap_or_default());
+            } else {
+                let _ = IMAGES.set(Default::default());
+            }
+            paint.request_repaint();
+        });
         let (tx, rx) = mpsc::sync_channel(2);
         let context = ctx.clone();
         std::thread::spawn(move || {
@@ -379,6 +392,11 @@ impl App {
                 .color(MINT),
         );
         ui.label(&self.status);
+        ui.label(match crate::icons::IMAGES.get() {
+            Some(map) if !map.is_empty() => format!("{} icons from your local game", map.len()),
+            Some(_) => "Using symbols · no readable local icon pack".into(),
+            None => "Reading game artwork…".into(),
+        });
         for d in crate::paths::directories() {
             ui.label(RichText::new(d.display().to_string()).color(MUTED));
         }
