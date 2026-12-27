@@ -20,6 +20,11 @@ pub struct Reader {
 impl Reader {
     pub fn new() -> Self {
         let mut names = BTreeMap::new();
+        if let Some(entries) = crate::icons::CATALOG.get() {
+            for (key, t) in entries {
+                names.insert(normalized(&t.name), key.clone());
+            }
+        }
         let mut register = |id: &str| {
             names.insert(normalized(&label(id)), id.into());
         };
@@ -95,6 +100,15 @@ impl Reader {
         Some((kind?, ids))
     }
     pub fn observe(&mut self, lines: &[String], plan: &str, held: &[String]) -> Option<String> {
+        self.custom(lines, plan, held, None)
+    }
+    pub fn custom(
+        &mut self,
+        lines: &[String],
+        plan: &str,
+        held: &[String],
+        custom: Option<&crate::builds::Build>,
+    ) -> Option<String> {
         let screen = self.parse(lines);
         let stable = self.last == screen;
         self.last = screen;
@@ -109,7 +123,7 @@ impl Reader {
             held: held.to_owned(),
             ..Default::default()
         };
-        let a = d.rank().ok()??;
+        let a = crate::builds::run(d.selected().ok()?, custom, |p| d.rank_for(p)).ok()??;
         Some(format!("{}   ·   {}", a.title, a.reason))
     }
 }

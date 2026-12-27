@@ -22,6 +22,24 @@ use std::{
 fn main() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     match args.first().and_then(|a| a.to_str()) {
+        Some("--import") => {
+            if let Some(root) = paths::content()
+                && let Ok(c) = icons::catalog(&root)
+            {
+                let _ = icons::CATALOG.set(c);
+            }
+            let mut book = builds::Book::load()?;
+            let b = builds::import(
+                args.get(1)
+                    .and_then(|s| s.to_str())
+                    .context("pass a share URL or build JSON")?,
+                0,
+            )?;
+            book.active = Some(book.builds.len());
+            book.builds.push(b);
+            book.save()?;
+            println!("Saved and selected. Reopen Hades II in Buddy to load it.");
+        }
         Some("--peers") => peers::command(&args[1..])?,
         Some("--play") if args.get(1).is_some_and(|s| s == "--") => {
             let mut game = std::process::Command::new(args.get(2).context("missing game command")?)
@@ -33,7 +51,12 @@ fn main() -> Result<()> {
             anyhow::ensure!(status.success(), "game exited with {status}");
         }
         Some("--bridge") => {
-            let _recorder = peers::background();
+            if let Some(root) = paths::content()
+                && let Ok(c) = icons::catalog(&root)
+            {
+                let _ = icons::CATALOG.set(c);
+            }
+            let _recorder = (!args.iter().any(|a| a == "--once")).then(peers::background);
             bridge::serve(&args[1..])?
         }
         Some("--buddy-plugin-ui") => ui::serve()?,
