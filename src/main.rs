@@ -3,6 +3,7 @@ mod collector;
 mod model;
 mod paths;
 mod plans;
+mod recognize;
 mod replay;
 mod save;
 mod ui;
@@ -47,6 +48,22 @@ fn main() -> Result<()> {
                 audit.add(path.as_ref())?
             }
             serde_json::to_writer_pretty(io::stdout().lock(), &audit)?;
+        }
+        Some("--read-menu") => {
+            use std::io::BufRead;
+            let plan = args
+                .get(1)
+                .and_then(|k| k.to_str())
+                .context("provide a plan key")?;
+            anyhow::ensure!(plans::PLANS.iter().any(|p| p.key == plan), "unknown plan");
+            let mut reader = recognize::Reader::new();
+            for line in io::stdin().lock().lines() {
+                let lines: Vec<String> = serde_json::from_str(&line?)?;
+                println!(
+                    "{}",
+                    serde_json::to_string(&reader.observe(&lines, plan, &[]))?
+                );
+            }
         }
         Some("--plans") => {
             for p in plans::PLANS {
