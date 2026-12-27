@@ -409,6 +409,7 @@ impl App {
 pub fn serve() -> std::io::Result<()> {
     let ctx = Context::default();
     setup(&ctx);
+    let _recorder = crate::peers::background();
     let mut app = App::start(&ctx);
     buddy_plugin_api::serve(&ctx, |ctx| app.draw(ctx))
 }

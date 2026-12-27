@@ -185,3 +185,58 @@ mod tests {
         Ok(())
     }
 }
+#[cfg(test)]
+#[tokio::test]
+async fn isolated_quic_replay() -> Result<()> {
+    use buddy_net::{
+        loopback,
+        recordings::{pull, pull_live, reply_authorized},
+    };
+    use iroh::{SecretKey, address_lookup::memory::MemoryLookup};
+    use std::collections::BTreeSet;
+    let routes = MemoryLookup::new();
+    let (host, mut rx) = loopback::open(SecretKey::generate(), routes.clone()).await?;
+    let (viewer, _) = loopback::open(SecretKey::generate(), routes).await?;
+    let home = tempfile::tempdir()?;
+    let remote = tempfile::tempdir()?;
+    let sender = library(home.path());
+    let dest = library(remote.path());
+    let peer = viewer.local_id();
+    assert!(reply_authorized(&sender, &peer, &BTreeSet::new(), b"\"LiveList\"").is_err());
+    let server = tokio::spawn(async move {
+        let allowed = BTreeSet::from([peer]);
+        while let Some(req) = rx.recv().await {
+            if let Ok(bytes) = reply_authorized(&sender, &req.peer, &allowed, &req.bytes) {
+                let _ = req.reply.send(bytes);
+            }
+        }
+    });
+    let mut writer = Recorder::open(home.path())?;
+    let mut p = Profile {
+        current: Some(Night {
+            number: 12,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    writer.observe(1, &p)?;
+    let id = host.local_id();
+    let local = writer.active.as_ref().unwrap().1.clone();
+    let cached = dest
+        .cache
+        .join(&id)
+        .join("recordings")
+        .join(local.file_name().unwrap());
+    assert_eq!(pull_live(&viewer, &id, &dest).await?, 1);
+    assert_eq!(read(&File::open(&cached)?)?.len(), 1);
+    p.current.as_mut().unwrap().depth = Some(4);
+    writer.observe(1, &p)?;
+    assert_eq!(pull_live(&viewer, &id, &dest).await?, 1);
+    assert_eq!(read(&File::open(&cached)?)?[1].depth, Some(4));
+    drop(writer);
+    assert_eq!(pull(&viewer, &id, &dest).await?, 1);
+    assert!(!cached.exists());
+    assert!(cached.with_extension("archive").is_file());
+    server.abort();
+    Ok(())
+}
