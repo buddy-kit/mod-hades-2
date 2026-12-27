@@ -4,6 +4,7 @@ mod editor;
 mod history;
 mod pad;
 mod planner;
+mod settings;
 #[cfg(target_os = "macos")]
 mod vision;
 use crate::{
@@ -33,6 +34,7 @@ struct App {
     #[cfg(target_os = "macos")]
     vision: vision::Vision,
     tab: Tab,
+    settings: settings::Settings,
     plan: usize,
     night: usize,
     screen: usize,
@@ -207,7 +209,12 @@ impl App {
                             buddy_plugin_api::open_games(ctx)
                         }
                         if !small {
-                            self.connections.picker(ui, &mut self.tab, &mut self.screen);
+                            self.connections.picker(
+                                ui,
+                                &mut self.tab,
+                                &mut self.screen,
+                                &mut self.settings,
+                            );
                         }
                         if !small && !self.connections.remote() && ui.available_width() > 200. {
                             ui.add(
@@ -220,7 +227,12 @@ impl App {
                 if small {
                     ui.horizontal(|ui| {
                         ui.label("Device");
-                        self.connections.picker(ui, &mut self.tab, &mut self.screen);
+                        self.connections.picker(
+                            ui,
+                            &mut self.tab,
+                            &mut self.screen,
+                            &mut self.settings,
+                        );
                     });
                 }
             });
@@ -247,6 +259,10 @@ impl App {
                     .inner_margin(if small { 10. } else { 18. }),
             )
             .show(ctx, |ui| {
+                if self.tab == Tab::Settings {
+                    self.settings_page(ui);
+                    return;
+                }
                 if small && shelf {
                     ui.horizontal(|ui| {
                         let len = if self.tab == Tab::History {
@@ -298,7 +314,7 @@ impl App {
                         }
                         Tab::Editor => self.studio(ui),
                         Tab::History => self.history(ui),
-                        Tab::Settings => self.settings(ui),
+                        Tab::Settings => unreachable!(),
                     });
             });
     }
@@ -406,74 +422,6 @@ impl App {
                 self.choose(i)
             }
         }
-    }
-    fn settings(&mut self, ui: &mut Ui) {
-        ui.label(RichText::new("Hades II").font(heading(30.)).color(GOLD));
-        ui.label(format!(
-            "Test version {}   ·   Buddy SDK 0.2.0",
-            env!("CARGO_PKG_VERSION")
-        ));
-        line(ui);
-        if let Some(mut g) = buddy_plugin_api::general(ui.ctx()) {
-            ui.horizontal(|ui| {
-                ui.label("Buddy scale");
-                if ui.button("−").clicked() {
-                    g.scale_step = (g.scale_step - 1).max(-2);
-                    buddy_plugin_api::update_general(ui.ctx(), g)
-                }
-                ui.label(format!("{}%", g.percent()));
-                if ui.button("+").clicked() {
-                    g.scale_step = (g.scale_step + 1).min(4);
-                    buddy_plugin_api::update_general(ui.ctx(), g)
-                }
-            });
-            if ui
-                .checkbox(&mut g.prerelease, "Include Buddy prereleases")
-                .changed()
-            {
-                buddy_plugin_api::update_general(ui.ctx(), g)
-            }
-        }
-        self.connections.settings(ui, self.editor.book.selected());
-        #[cfg(target_os = "linux")]
-        if let Ok(exe) = std::env::current_exe() {
-            ui.label(
-                RichText::new("SteamOS overlay")
-                    .font(heading(21.))
-                    .color(GOLD),
-            );
-            ui.label("Use this command in Hades II launch options to follow your next two targets. Keep existing options. Exact offers need the optional observer.");
-            let cmd = format!("\"{}\" --play -- %command%", exe.display());
-            ui.label(&cmd);
-            if ui.button("Copy launch command").clicked() {
-                ui.ctx().copy_text(cmd);
-            }
-        }
-        #[cfg(target_os = "macos")]
-        self.overlay(ui);
-        ui.add_space(12.);
-        ui.label(
-            RichText::new("Checkpoint reader")
-                .font(heading(22.))
-                .color(MINT),
-        );
-        ui.label(&self.status);
-        ui.label(match crate::icons::IMAGES.get() {
-            Some(map) if !map.is_empty() => format!(
-                "{} icons from {}",
-                map.len(),
-                crate::icons::cache::SOURCE.get().unwrap_or(&"game files")
-            ),
-            Some(_) => "Using symbols · no readable game or private icon cache".into(),
-            None => "Reading game artwork…".into(),
-        });
-        for d in crate::paths::directories() {
-            ui.label(RichText::new(d.display().to_string()).color(MUTED));
-        }
-        ui.label("Checks the newest local profile every two seconds. A saved choice may already be over. No game files are modified.");
-        ui.add_space(12.);
-        ui.label(RichText::new("Controls").font(heading(22.)).color(GOLD));
-        ui.label("Tab changes pages. Up and Down browse builds or nights. Use the D-pad to focus, left stick to point, right stick to scroll, bumpers for pages and triggers for paths or gods. X opens the controller keyboard in a text field.");
     }
 }
 pub fn serve() -> std::io::Result<()> {

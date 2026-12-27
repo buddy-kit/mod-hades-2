@@ -1,4 +1,7 @@
-use super::art::*;
+use super::{
+    art::*,
+    settings::{Section, Settings, group, note},
+};
 use crate::{model::Night, paths, peers, recordings};
 use buddy_net::{
     invites::Published,
@@ -79,7 +82,13 @@ impl Connections {
         }
         self.last = None;
     }
-    pub fn picker(&mut self, ui: &mut Ui, tab: &mut super::Tab, screen: &mut usize) {
+    pub fn picker(
+        &mut self,
+        ui: &mut Ui,
+        tab: &mut super::Tab,
+        screen: &mut usize,
+        settings: &mut Settings,
+    ) {
         self.refresh();
         ui.ctx().request_repaint_after(Duration::from_secs(2));
         let title = match &self.host {
@@ -124,6 +133,7 @@ impl Connections {
                 ui.separator();
                 if ui.button("Manage devices…").clicked() {
                     *tab = super::Tab::Settings;
+                    settings.switch(ui.ctx(), Section::Connections);
                     ui.close();
                 }
             });
@@ -158,13 +168,19 @@ impl Connections {
         self.refreshed = None;
         self.notice = result.map_or_else(|e| e.to_string(), |_| "Updated Hades II access".into());
     }
-    pub fn settings(&mut self, ui: &mut Ui, selected: Option<&crate::builds::Build>) {
+    pub fn settings(
+        &mut self,
+        ui: &mut Ui,
+        nav: &mut Settings,
+        selected: Option<&crate::builds::Build>,
+    ) {
         self.init();
-        ui.label(RichText::new("Connections").font(heading(23.)).color(MINT));
+        group(ui, "Devices");
         if let Some(rx) = &self.task
             && let Ok(result) = rx.try_recv()
         {
             self.task = None;
+            self.refreshed = None;
             match result {
                 Ok((s, i)) => {
                     self.notice = s;
@@ -173,23 +189,84 @@ impl Connections {
                 Err(e) => self.notice = e.to_string(),
             }
         }
-        ui.label(&self.notice);
+        if !self.notice.is_empty() {
+            ui.colored_label(MINT, &self.notice);
+        }
         let Some(p) = self.peer.clone() else { return };
-        ui.label("Pair your own devices to exchange Hades II recordings. Keep Buddy open on both ends. One game can use the sync worker at a time.");
         if let Some(request) = p.incoming_pair() {
-            ui.label(format!(
-                "{} wants to pair. Check its ID before accepting.\n{}",
-                request.name, request.id
-            ));
-            ui.horizontal(|ui| {
+            note(
+                ui,
+                format!(
+                    "{} wants to pair. Check its ID before accepting.",
+                    request.name
+                ),
+            );
+            ui.add(Label::new(&request.id).wrap());
+            ui.push_id(&request.id, |ui| {
                 for (allow, text) in [(true, "Accept"), (false, "Decline")] {
-                    if ui.button(text).clicked() {
+                    if nav.action(ui, text, "Device request") {
                         self.report(p.answer_pair(&request, allow));
                         self.invite = None;
                     }
                 }
             });
         }
+        if let Some(b) = peers::incoming() {
+            note(ui, format!("Remote overlay · {}", b.name));
+            if nav.action(ui, "Use local plan", "Clear override") {
+                self.report(peers::clear());
+            }
+        }
+        let devices = peers::devices::list(&p, &self.local_name).unwrap_or_default();
+        if devices.is_empty() {
+            note(
+                ui,
+                "No paired devices yet. Create a code or enter one below.",
+            );
+        }
+        let confirmed = p.confirmed_pairs();
+        let editors = p.settings_editors();
+        for d in devices {
+            let id = d.id.clone();
+            ui.push_id(&id, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(&d.label).font(bold(18.)).color(IVORY))
+                        .on_hover_text(&id);
+                    note(ui, format!("{}  ·  {}", &id[..10], d.status()));
+                });
+                if d.following || d.sharing {
+                    if confirmed.contains(&id) {
+                        let allow = editors.contains(&id);
+                        if nav.action(
+                            ui,
+                            "Allow overlay changes",
+                            if allow { "On" } else { "Off" },
+                        ) {
+                            self.report(p.allow_settings(&id, !allow));
+                        }
+                        if let Some(b) = selected
+                            && self.task.is_none()
+                            && nav.action(ui, "Send selected build", "Send  ›")
+                        {
+                            let p = p.clone();
+                            let to = id.clone();
+                            let b = b.clone();
+                            self.spawn(move || Ok((peers::send(&p, &to, &b)?, None)));
+                        }
+                    }
+                    if nav.action(ui, "Disconnect Hades II", "Disconnect") {
+                        self.report(p.set(&id, Access::Forget));
+                    }
+                } else if nav.action(ui, "Share & follow Hades II", "Enable  ›") {
+                    self.report(p.enable_trusted(&id));
+                }
+            });
+        }
+        note(
+            ui,
+            "Enable sharing on both devices. Buddy 0.2.0 syncs one game at a time.",
+        );
+        group(ui, "Pair a device");
         if let Some(i) = &self.invite
             && i.valid()
         {
@@ -204,76 +281,26 @@ impl Connections {
             );
         }
         ui.add_enabled_ui(self.task.is_none(), |ui| {
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("Create code").clicked() {
-                    let p = p.clone();
-                    self.spawn(move || {
-                        let i = peers::runtime()?.block_on(p.open_pairing())?;
-                        peers::worker(&p);
-                        Ok(("Waiting for approval".into(), Some(i)))
-                    });
-                }
-                ui.add(
-                    TextEdit::singleline(&mut self.code)
-                        .desired_width(108.)
-                        .hint_text("ABCD-EFGH")
-                        .char_limit(9),
-                );
-                if ui.button("Pair").clicked() {
+            if nav.action(ui, "Create code", "New code  ›") {
+                let p = p.clone();
+                self.spawn(move || {
+                    let i = peers::runtime()?.block_on(p.open_pairing())?;
+                    peers::worker(&p);
+                    Ok(("Waiting for approval".into(), Some(i)))
+                });
+            }
+            nav.pair_field(ui, &mut self.code);
+            ui.add_enabled_ui(!self.code.trim().is_empty(), |ui| {
+                if nav.action(ui, "Pair with device", "Pair  ›") {
                     let p = p.clone();
                     let s = self.code.clone();
                     self.spawn(move || Ok((peers::connect(p, s)?, None)));
                 }
             });
         });
-
-        if let Some(b) = peers::incoming() {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(format!("Remote overlay · {}", b.name));
-                if ui.button("Use local plan").clicked() {
-                    self.report(peers::clear());
-                }
-            });
-        }
-        for d in peers::devices::list(&p, &self.local_name).unwrap_or_default() {
-            let id = d.id;
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(format!("{} · {}", d.label, &id[..10])).color(GOLD))
-                    .on_hover_text(&id);
-                if d.following || d.sharing {
-                    if p.confirmed_pairs().contains(&id) {
-                        let mut allow = p.settings_editors().contains(&id);
-                        if ui.checkbox(&mut allow, "Allow overlay changes").changed() {
-                            self.report(p.allow_settings(&id, allow));
-                        }
-                        if let Some(b) = selected
-                            && ui
-                                .add_enabled(
-                                    self.task.is_none(),
-                                    Button::new("Send selected build"),
-                                )
-                                .clicked()
-                        {
-                            let p = p.clone();
-                            let to = id.clone();
-                            let b = b.clone();
-                            self.spawn(move || Ok((peers::send(&p, &to, &b)?, None)));
-                        }
-                    }
-                    if ui.button("Disconnect Hades II").clicked() {
-                        self.report(p.set(&id, Access::Forget));
-                    }
-                } else if ui.button("Share & follow Hades II").clicked() {
-                    self.report(p.enable_trusted(&id));
-                }
-            });
-        }
         if let Ok(id) = p.id() {
-            ui.collapsing("This device", |ui| {
-                ui.label(id);
-            });
+            nav.identity(ui, &self.local_name, &id);
         }
-        line(ui);
     }
     fn scan(&mut self) {
         if self
