@@ -1,0 +1,10 @@
+{
+  "name": "HadesBuddy",
+  "version_number": "0.1.0",
+  "website_url": "https://github.com/buddy-kit/mod-hades-2",
+  "description": "Optional local choice observer for the Hades II Buddy test plugin.",
+  "dependencies": [
+    "Hell2Modding-Hell2Modding-1.0.125",
+    "SGG_Modding-ModUtil-4.0.1"
+  ]
+}

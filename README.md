@@ -10,7 +10,7 @@ With Buddy 0.2.0 installed, unpack the matching local test archive and run `sh i
 - **Chronicle** — Browse the newest local profile. Select a night and a saved choice to compare the actual pick with advice for a matching Aspect. Older nights often retain summaries only. Records may show internal names for uncommon traits.
 - **Settings** — See checkpoint discovery, profile status and Buddy display preferences. Use Tab and Up/Down to browse, and a pointer or touchscreen for controls.
 
-The game can run on the same Mac or SteamOS machine. Checkpoints refresh while the plugin is open. They do not prove which menu or exits are currently visible. Door comparisons are manual. No game inputs are sent.
+The game can run on the same Mac or SteamOS machine. Checkpoints refresh while the plugin is open. They do not prove which menu or exits are currently visible. The planner supports manual door comparisons. The [optional SteamOS observer](observer/README.md) can supply visible choices to the same engine for experimental in-game hints. No game inputs are sent.
 
 ## Experimental Mac overlay
 

@@ -1,0 +1,189 @@
+//! Local, profile-scoped file exchange with the optional SteamOS observer.
+use crate::{
+    advisor::{Decision, Kind},
+    model::Offer,
+    plans::PLANS,
+};
+use anyhow::{Context, Result, bail, ensure};
+use std::{
+    fs,
+    io::{Read, Write},
+    path::Path,
+    process::Command,
+    time::{Duration, Instant},
+};
+
+fn response(line: &str) -> Result<String> {
+    let mut fields = line.split('|');
+    ensure!(fields.next() == Some("1"), "unknown wire version");
+    let _revision = fields.next().context("missing revision")?.parse::<u64>()?;
+    let kind = match fields.next() {
+        Some("door") => Kind::Door,
+        Some("hammer") => Kind::Hammer,
+        Some("boon") => Kind::Boon,
+        Some("pom") => Kind::Pom,
+        _ => bail!("unknown decision type"),
+    };
+    let health = fields
+        .next()
+        .and_then(|h| h.split_once('/'))
+        .and_then(|(a, b)| Some([a.parse().ok()?, b.parse().ok()?]));
+    let held: Vec<String> = fields
+        .next()
+        .context("no traits")?
+        .split(',')
+        .filter(|k| !k.is_empty())
+        .map(String::from)
+        .collect();
+    let mut matches = PLANS.iter().filter(|p| held.iter().any(|k| k == p.aspect));
+    let p = matches.next().context("no matching aspect")?;
+    ensure!(matches.next().is_none(), "ambiguous aspect");
+    let mut options = Vec::new();
+    for row in fields {
+        let values: Vec<_> = row.split(',').collect();
+        ensure!(
+            values.len() == 4 && matches!(values[3], "0" | "1"),
+            "bad offer"
+        );
+        options.push(Offer {
+            id: values[0].into(),
+            rarity: values[1].into(),
+            replaces: (!values[2].is_empty()).then(|| values[2].to_owned()),
+            blocked: values[3] == "1",
+            chosen: None,
+        });
+    }
+    let origination = held.iter().any(|s| s == "EffectVulnerabilityMetaUpgrade");
+    let d = Decision {
+        plan: p.key.into(),
+        kind,
+        health,
+        origination,
+        held,
+        options,
+        ..Default::default()
+    };
+    let Some(a) = d.rank()? else {
+        return Ok(String::new());
+    };
+    Ok(format!("{}   /   {}\n{}", p.name, a.title, a.reason))
+}
+fn step(dir: &Path, tick: u64) -> Result<()> {
+    let mut line = String::new();
+    let file = fs::File::open(dir.join("buddy-offer-v1.txt"))?;
+    ensure!(file.metadata()?.is_file(), "expected regular input");
+    file.take(16385).read_to_string(&mut line)?;
+    ensure!(
+        line.len() <= 16384
+            && line
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_|,/".contains(&b)),
+        "invalid offer"
+    );
+    if line.is_empty() {
+        return Ok(());
+    }
+    let message = response(&line).unwrap_or_default();
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    write!(tmp, "{line}\n{tick}\n{message}")?;
+    tmp.persist(dir.join("buddy-hint-v1.txt"))?;
+    Ok(())
+}
+pub fn serve(args: &[std::ffi::OsString]) -> Result<()> {
+    let dir = Path::new(
+        args.first()
+            .context("provide BuddyKit-HadesBuddy plugins_data directory")?,
+    );
+    let mut child = match args.get(1) {
+        None => None,
+        Some(s) if s == "--once" => None,
+        Some(s) if s == "--" => Some(
+            Command::new(args.get(2).context("missing launch command")?)
+                .args(&args[3..])
+                .spawn()?,
+        ),
+        _ => bail!("expected --once or -- COMMAND"),
+    };
+    let result = run(dir, &mut child, args.get(1).is_some_and(|s| s == "--once"));
+    if let Err(e) = &result
+        && let Some(proc) = &mut child
+    {
+        eprintln!("Bridge unavailable: {e}");
+        ensure!(proc.wait()?.success(), "game launch failed");
+        return Ok(());
+    }
+    result
+}
+fn run(dir: &Path, child: &mut Option<std::process::Child>, once: bool) -> Result<()> {
+    ensure!(dir.is_dir(), "observer data directory missing");
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join(".hades2-buddy.lock"))?;
+    lock.try_lock()
+        .context("another bridge owns this profile")?;
+    if once {
+        return step(dir, 1);
+    }
+    let mut previous = None;
+    let mut last = Instant::now();
+    let mut tick = 0;
+    let input = dir.join("buddy-offer-v1.txt");
+    let mut warned = false;
+    loop {
+        if let Some(proc) = child
+            && let Some(status) = proc.try_wait()?
+        {
+            ensure!(status.success(), "game exited with {status}");
+            return Ok(());
+        }
+        if let Ok(meta) = input.metadata()
+            && meta.is_file()
+            && meta.len() > 0
+        {
+            let changed = Some((meta.modified()?, meta.len()));
+            if previous != changed || last.elapsed() >= Duration::from_millis(450) {
+                tick += 1;
+                if let Err(e) = step(dir, tick) {
+                    if !warned {
+                        eprintln!("Waiting for a complete offer: {e}");
+                        warned = true
+                    }
+                } else {
+                    previous = changed;
+                    last = Instant::now();
+                    warned = false
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(60));
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bridge_matches_only_explicit_aspect() {
+        let line =
+            "1|7|door|78/100|StaffSelfHitAspect,ApolloExCastBoon|StackUpgrade,,,0|ZeusUpgrade,,,0";
+        assert!(response(line).unwrap().contains("Zeus"));
+        assert!(
+            response(&line.replace("ZeusUpgrade,,,0", "ZeusUpgrade,,,1"))
+                .unwrap()
+                .is_empty()
+        );
+        assert!(response(&line.replace("StaffSelfHitAspect", "ModdedAspect")).is_err());
+        assert!(response(&line.replace("1|7", "2|7")).is_err());
+    }
+    #[test]
+    fn atomic_reply_matches_request() {
+        let t = tempfile::tempdir().unwrap();
+        let line = "1|8|boon|0/0|DaggerHomingThrowAspect|HestiaSpecialBoon,Rare,,0|HestiaWeaponBoon,Common,,0";
+        fs::write(t.path().join("buddy-offer-v1.txt"), line).unwrap();
+        step(t.path(), 13).unwrap();
+        let reply = fs::read_to_string(t.path().join("buddy-hint-v1.txt")).unwrap();
+        assert!(reply.starts_with(&format!("{line}\n13\n")));
+        assert!(reply.contains("Flame Flourish"));
+    }
+}
