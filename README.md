@@ -4,7 +4,7 @@ Unofficial test plugin for **Buddy 0.2.0**. Plan a build and review local nights
 
 ## Try it
 
-With Buddy 0.2.0 installed, unpack the matching local test archive and run `sh install-test.sh` inside it. Launch Buddy and open **Games → Hades II**. If Buddy was already open, restart it first. To remove the preview, quit Buddy and move only the hades2 plugin directory out of its plugins folder. This leaves your game and saves in place.
+With Buddy 0.2.0 installed, unpack the matching local test archive and run `sh install-test.sh` inside it. Launch Buddy and open **Games → Hades II**. Its optional **Auto-start** checkbox opens the viewer when Buddy detects the game. It does not configure a Steam launch wrapper. If Buddy was already open, restart it first. To remove the preview, quit Buddy and move only the hades2 plugin directory out of its plugins folder. This leaves your game and saves in place.
 
 - **Builds** — Choose one of 24 Aspect plans on the left. Click boons to mark them as held. Try **Glorious Disaster**, select **Prominence Flare** and compare Zeus with a Pom. Now select Heaven Strike. With the two prerequisite groups filled, a Duo becomes possible. Changing plans resets the preview.
 - **Chronicle** — Browse the newest local profile. Select a night and a saved choice to compare the actual pick with advice for a matching Aspect. Use **Plan from night** to load that build into the planner. Compare potential Pom targets or set gold and prices in Shop. Older nights often retain summaries only. Records may show internal names for uncommon traits.

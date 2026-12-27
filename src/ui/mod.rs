@@ -161,6 +161,7 @@ impl App {
                 match self.tab {
                     Tab::Builds => self.move_plan(delta),
                     Tab::History => {
+                        self.connections.local();
                         let len = self.nights().count();
                         self.night = self
                             .night
@@ -254,6 +255,7 @@ impl App {
                         }
                         if next != i {
                             if self.tab == Tab::History {
+                                self.connections.local();
                                 self.night = next;
                                 self.screen = 0
                             } else {
@@ -295,7 +297,7 @@ impl App {
         ui.add_space(5.);
         ui.label(
             RichText::new(if history {
-                format!("{n} nights")
+                format!("{n} local nights")
             } else {
                 format!("{} build paths", self.visible().len())
             })
@@ -381,6 +383,7 @@ impl App {
             });
         if let Some(i) = next {
             if history {
+                self.connections.local();
                 self.night = i;
                 self.screen = 0
             } else {

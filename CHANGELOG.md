@@ -4,6 +4,8 @@
 
 ### Added
 
+- Desktop — Detect Hades II launches on Mac and SteamOS for Buddy’s optional Auto-start setting.
+
 - In-game — Show checkpoint goals with the SteamOS launch wrapper. The optional profile observer checks world shop prices and remaining rerolls before advising.
 - Desktop + In-game — Send a saved overlay path to an approved gaming device with a separate permission for changes.
 
@@ -20,3 +22,7 @@
 - Desktop — Browse an interactive build planner, compare two rewards and search the Chronicle by weapon or Aspect. Includes native Buddy window, picker theme and original lunar artwork.
 - In-game — Try optional English boon and Hammer hints on macOS 14+ using local Vision recognition. Screen capture stays off until you start it.
 - In-game — Test an optional SteamOS observer for ordinary visible exits and choice screens with an existing Hell2Modding profile. The native checkpoint reader remains independent.
+
+### Fixed
+
+- Desktop + In-game — Keep completed nights out of live recordings and overlay targets, even when the save retains the final state. Selecting a local night exits peer playback.

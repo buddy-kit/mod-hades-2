@@ -50,7 +50,17 @@ impl App {
             if let Some(i) = PLANS.iter().position(|p| p.aspect == n.aspect)
                 && ui.button("Plan from night").clicked()
             {
-                self.choose(i);
+                self.editor.filter = Default::default();
+                if self
+                    .editor
+                    .book
+                    .selected()
+                    .is_some_and(|b| b.aspect == n.aspect)
+                {
+                    self.select(i)
+                } else {
+                    self.choose(i)
+                }
                 self.held = n.traits.clone();
                 self.tab = super::Tab::Builds;
                 self.scroll = true;
