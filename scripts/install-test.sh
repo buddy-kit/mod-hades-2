@@ -17,6 +17,7 @@ if test -e "$base/$version"; then
 fi
 stage=$(mktemp -d "$base/.install-XXXXXX")
 cp -R manifest.json buddy-*.json buddy-*.png buddy-*.css buddy-*.ttf licenses README.md CHANGELOG.md hades2-buddy "$stage/"
+if test -d observer; then cp -R observer "$stage/"; fi
 if test -f hades2-vision; then cp hades2-vision "$stage/"; fi
 "$stage/hades2-buddy" --buddy-plugin-info
 mv "$stage" "$base/$version"

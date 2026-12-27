@@ -26,8 +26,8 @@ def notices(target, dest):
             files.append(ROOT / "licenses" / "bcdec_rs.txt")
         if name == "epaint_default_fonts":
             files.extend((root / "fonts").glob("*.txt"))
-        for project in ("egui", "profiling"):
-            if "/" + project in (package["repository"] or "") and (
+        for project in ("egui", "profiling", "objc2"):
+            if ("/" + project in (package["repository"] or "") or project == "objc2" and name == "dispatch2") and (
                     not files or name == "epaint_default_fonts"):
                 files.append(ROOT / "licenses" / (project + ".txt"))
         if not files and package["license"] in ("MIT OR Apache-2.0", "Apache-2.0 OR MIT"):
@@ -70,6 +70,8 @@ def main():
     for font in ("lato", "spectral"):
         shutil.copy2(ROOT / "assets" / font / "OFL.txt", licenses / (font + "-OFL.txt"))
     notices(target, licenses / "ThirdPartyNotices.txt")
+    if target.endswith("-linux-gnu"):
+        shutil.copytree(ROOT / "observer", dest / "observer", dirs_exist_ok=True)
     if args.test_package:
         shutil.copy2(ROOT / "scripts/install-test.sh", dest)
         manifest = {k: meta[k] for k in ("id", "name", "api", "version", "description", "author", "homepage")}
