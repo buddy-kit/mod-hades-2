@@ -150,6 +150,41 @@ impl Decision {
             reason,
         }))
     }
+    pub fn reroll(&self, p: &Plan, rolls: u32, cost: u32) -> Option<String> {
+        if self.kind != Kind::Boon
+            || cost == 0
+            || cost > rolls
+            || !(2..=4).contains(&self.options.len())
+            || self
+                .options
+                .iter()
+                .any(|o| o.blocked || o.replaces.is_some() || god(&o.id).is_none())
+            || self.options.iter().any(|o| self.boon(p, o).is_some())
+        {
+            return None;
+        }
+        let source = god(&self.options.first()?.id)?;
+        if self.options.iter().any(|o| god(&o.id) != Some(source)) {
+            return None;
+        }
+        let target = p
+            .goals
+            .iter()
+            .take(2)
+            .filter(|g| !satisfied(&self.held, g.1))
+            .flat_map(|g| g.1)
+            .find(|id| {
+                god(id) == Some(source)
+                    && goal_slot(id)
+                        .is_some_and(|s| !self.held.iter().any(|h| goal_slot(h) == Some(s)))
+                    && !self.options.iter().any(|o| o.id == **id)
+            })?;
+        Some(format!(
+            "Consider rerolling for {} · costs {cost} of {rolls}.",
+            label(target)
+        ))
+    }
+
     fn door(&self, p: &Plan, id: &str) -> Option<(i32, String)> {
         let held = &self.held;
         if id.starts_with("MaxHealthDrop") {

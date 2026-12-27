@@ -25,7 +25,7 @@ local function id(value)
     return value
 end
 
-local function snapshot(kind, rows)
+local function snapshot(kind, rows, info)
     local hero, held = game.CurrentRun.Hero, {}
     for _, trait in pairs(hero.Traits or {}) do
         if type(trait) == "table" and id(trait.Name) ~= "" then
@@ -34,6 +34,7 @@ local function snapshot(kind, rows)
     end
     table.sort(held)
     local hp = math.floor(hero.Health or 0) .. "/" .. math.floor(hero.MaxHealth or 0)
+    if info then table.insert(rows, 1, info) end
     return table.concat({kind, hp, table.concat(held, ","), table.concat(rows, "|")}, "|")
 end
 
@@ -53,8 +54,45 @@ local function menu(screen, loot)
     local kind = "boon"
     if loot.Name == "WeaponUpgrade" then kind = "hammer"
     elseif id(loot.Name):match("^StackUpgrade") then kind = "pom" end
+    local btn = screen.Components.RerollButton
+    local rolls = game.CurrentRun.NumRerolls
+    if kind == "boon" and btn and btn.OnPressedFunctionName == "AttemptPanelReroll"
+        and type(rolls) == "number" and type(btn.Cost) == "number" and btn.Cost > 0 then
+        return snapshot(kind, rows, "roll," .. math.floor(rolls) .. "," .. math.ceil(btn.Cost))
+    end
     return snapshot(kind, rows)
 end
+
+local function shop()
+    local room = game.CurrentRun.CurrentRoom
+    local store = room and room.Store
+    if not store or not store.SpawnedStoreItems or not game.GetResourceAmount then return end
+    local gold = game.GetResourceAmount("Money")
+    if type(gold) ~= "number" or gold < 0 then return end
+    local rows = {}
+    for _, entry in pairs(store.SpawnedStoreItems) do
+        local obj = (game.MapState.ActiveObstacles or {})[entry.ObjectId]
+            or (game.LootObjects or {})[entry.ObjectId]
+        local costs = obj and (obj.ResourceCosts or entry.ResourceCosts)
+        local price = costs and costs.Money
+        local key = obj and id(obj.Name)
+        if key and key ~= "" and type(price) == "number" and price >= 0
+            and not obj.Unavailable and not obj.Locked and not obj.Purchased then
+            local onlyGold = true
+            for currency in pairs(costs) do
+                if currency ~= "Money" then onlyGold = false end
+            end
+            if onlyGold then
+                if key == "WeaponUpgradeDrop" then key = "WeaponUpgrade" end
+                rows[#rows + 1] = key .. ",,,0," .. math.ceil(price)
+            end
+        end
+    end
+    if #rows == 0 or #rows > 12 then return end
+    table.sort(rows)
+    return snapshot("shop", rows, "gold," .. math.floor(gold))
+end
+
 
 local function doors()
     if not game.HasHeroTraitValue or game.HasHeroTraitValue("HiddenRoomReward") then return end
@@ -131,6 +169,8 @@ local function install()
         hook("CreateBoonLootButtons", function(screen, loot)
             pending = function() return menu(screen, loot) end
         end)
+        hook("SpawnStoreItemsInWorld", function() pending = shop end)
+        hook("RemoveStoreItem", function() pending = shop end)
         hook("DoUnlockRoomExits", function() pending = doors end)
         hook("AttemptRerollDoor", function() pending = doors end)
         for _, name in ipairs({"DestroyBoonLootButtons", "CloseUpgradeChoiceScreen",

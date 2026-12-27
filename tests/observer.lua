@@ -14,7 +14,7 @@ local game = {
     HasHeroTraitValue=function() return hidden end,
     CreateBoonLootButtons=function() return nil, "preserved" end,
     CloseUpgradeChoiceScreen=noop, DoUnlockRoomExits=noop, AttemptRerollDoor=noop,
-    LeaveRoom=noop, StartRoom=noop, NemesisTakeRoomExit=noop,
+    SpawnStoreItemsInWorld=noop,RemoveStoreItem=noop,LeaveRoom=noop, StartRoom=noop, NemesisTakeRoomExit=noop,
 }
 game.MapState.OfferedExitDoors[2].Room.ForceLootName="ZeusUpgrade"
 local function wrap(key, handler)
@@ -69,3 +69,36 @@ assert(advise():find("Zeus"))
 game.NemesisTakeRoomExit()
 assert(not frame())
 print("Observer passed door, expiry, reroll, hidden reward, blocked row, menu close and lost exit checks")
+game.CurrentRun.NumRerolls=2
+screen.BlockedIndexes={}
+screen.Components.RerollButton={Cost=1,OnPressedFunctionName="AttemptPanelReroll"}
+screen.Components.PurchaseButton1.Data.Name="ZeusManaBoltBoon"
+screen.Components.PurchaseButton2.Data.Name="ZeusManaBoon"
+game.CreateBoonLootButtons(screen,{Name="ZeusUpgrade",UpgradeOptions={{},{}}})
+assert(not frame())
+assert(advise():find("Ionic Gain"))
+screen.Components.PurchaseButton2.Data.Name="DoubleBoltBoon"
+assert(not frame())
+assert(advise():find("rerolling"))
+game.CurrentRun.NumRerolls=0
+assert(not frame())
+assert(not advise())
+game.CloseUpgradeChoiceScreen()
+local store={SpawnedStoreItems={{ObjectId=1},{ObjectId=2}}}
+game.CurrentRun.CurrentRoom={Store=store}
+game.LootObjects={[1]={Name="ZeusUpgrade",ResourceCosts={Money=150}},
+                  [2]={Name="StackUpgrade",ResourceCosts={Money=80}}}
+local gold=100
+game.GetResourceAmount=function() return gold end
+game.SpawnStoreItemsInWorld()
+assert(not frame())
+assert(advise():find("20 gold left"))
+gold=170
+assert(not frame())
+assert(advise():find("Zeus"))
+game.LootObjects[1]=nil
+assert(not frame())
+assert(advise():find("90 gold left"))
+game.LeaveRoom()
+assert(not frame())
+print("Observer passed priced store, purchase and reroll budget checks")
