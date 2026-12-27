@@ -56,6 +56,10 @@ def main():
                    check=True, cwd=ROOT)
     shutil.copy2(output / target / "release" / executable, dest / executable)
     (dest / executable).chmod(0o755)
+    if target.endswith("-apple-darwin"):
+        arch = "arm64" if target.startswith("aarch64") else "x86_64"
+        subprocess.run(["swiftc", "-parse-as-library", "-O", "-target", arch + "-apple-macosx14.0",
+                        ROOT / "macos/Vision.swift", "-o", dest / "hades2-vision"], check=True)
     for name in ("README.md", "CHANGELOG.md", "buddy-icon.png", "buddy-window.json", "buddy-theme.css"):
         shutil.copy2(ROOT / name, dest)
     shutil.copy2(ROOT / "assets/spectral/SpectralSC-Medium.ttf", dest / "buddy-heading.ttf")

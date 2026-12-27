@@ -1,6 +1,8 @@
 mod art;
 mod history;
 mod planner;
+#[cfg(target_os = "macos")]
+mod vision;
 use crate::{
     advisor::Kind,
     collector::Watch,
@@ -22,6 +24,8 @@ enum Tab {
 type Update = Result<(u32, Profile), String>;
 #[derive(Default)]
 struct App {
+    #[cfg(target_os = "macos")]
+    vision: vision::Vision,
     tab: Tab,
     plan: usize,
     night: usize,
@@ -351,6 +355,8 @@ impl App {
                 buddy_plugin_api::update_general(ui.ctx(), g)
             }
         }
+        #[cfg(target_os = "macos")]
+        self.overlay(ui);
         ui.add_space(12.);
         ui.label(
             RichText::new("Checkpoint reader")
