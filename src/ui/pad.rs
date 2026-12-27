@@ -242,14 +242,23 @@ impl App {
             };
             TopBottomPanel::bottom("controller").show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.colored_label(MINT, names);
-                    ui.label("Bumpers · pages    Triggers · browse    Sticks · point / scroll");
+                    if self.tab == Tab::Settings {
+                        ui.colored_label(MINT, names.rsplit_once("   ").map_or(names, |s| s.0));
+                        ui.label("D-pad · move / adjust    Triggers · sections    Bumpers · pages");
+                    } else {
+                        ui.colored_label(MINT, names);
+                        ui.label("Bumpers · pages    Triggers · browse    Sticks · point / scroll");
+                    }
                 });
             });
         }
         if pad.back {
             pad.back = false;
-            if self.tab == Tab::Editor && !ctx.wants_keyboard_input() && !Popup::is_any_open(ctx) {
+            if !Popup::is_any_open(ctx)
+                && (self.tab == Tab::Settings
+                    || self.tab == Tab::Editor && !ctx.wants_keyboard_input())
+            {
+                ctx.memory_mut(|m| m.stop_text_input());
                 self.tab = Tab::Builds;
             }
         }
@@ -261,9 +270,13 @@ impl App {
         }
         let page = std::mem::take(&mut pad.page);
         if page != 0 {
+            ctx.memory_mut(|m| m.stop_text_input());
             let tabs = [Tab::Builds, Tab::History, Tab::Settings];
             let i = tabs.iter().position(|t| *t == self.tab).unwrap_or(0);
             self.tab = tabs[(i as isize + page).rem_euclid(3) as usize];
+        }
+        if self.tab == Tab::Settings && !Popup::is_any_open(ctx) {
+            self.settings.direction = pad.focus.take();
         }
         let step = std::mem::take(&mut pad.step);
         if step != 0 && !(self.tab == Tab::History && self.connections.remote()) {
@@ -280,7 +293,7 @@ impl App {
                 Tab::Editor => {
                     self.editor.deity = (self.editor.deity as isize + step).rem_euclid(11) as usize
                 }
-                Tab::Settings => (),
+                Tab::Settings => self.settings.cycle(ctx, step),
             }
             self.scroll = true;
         }
