@@ -94,6 +94,27 @@ pub fn serve(args: &[std::ffi::OsString]) -> Result<()> {
         args.first()
             .context("provide BuddyKit-HadesBuddy plugins_data directory")?,
     );
+    let mut child = match args.get(1) {
+        None => None,
+        Some(s) if s == "--once" => None,
+        Some(s) if s == "--" => Some(
+            Command::new(args.get(2).context("missing launch command")?)
+                .args(&args[3..])
+                .spawn()?,
+        ),
+        _ => bail!("expected --once or -- COMMAND"),
+    };
+    let result = run(dir, &mut child, args.get(1).is_some_and(|s| s == "--once"));
+    if let Err(e) = &result
+        && let Some(proc) = &mut child
+    {
+        eprintln!("Bridge unavailable: {e}");
+        ensure!(proc.wait()?.success(), "game launch failed");
+        return Ok(());
+    }
+    result
+}
+fn run(dir: &Path, child: &mut Option<std::process::Child>, once: bool) -> Result<()> {
     ensure!(dir.is_dir(), "observer data directory missing");
     let lock = fs::OpenOptions::new()
         .create(true)
@@ -102,26 +123,16 @@ pub fn serve(args: &[std::ffi::OsString]) -> Result<()> {
         .open(dir.join(".hades2-buddy.lock"))?;
     lock.try_lock()
         .context("another bridge owns this profile")?;
-    let once = args.get(1).is_some_and(|s| s == "--once");
     if once {
         return step(dir, 1);
     }
-    let mut child = match args.get(1) {
-        None => None,
-        Some(s) if s == "--" => Some(
-            Command::new(args.get(2).context("missing launch command")?)
-                .args(&args[3..])
-                .spawn()?,
-        ),
-        _ => bail!("expected --once or -- COMMAND"),
-    };
     let mut previous = None;
     let mut last = Instant::now();
     let mut tick = 0;
     let input = dir.join("buddy-offer-v1.txt");
     let mut warned = false;
     loop {
-        if let Some(proc) = &mut child
+        if let Some(proc) = child
             && let Some(status) = proc.try_wait()?
         {
             ensure!(status.success(), "game exited with {status}");

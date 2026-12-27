@@ -4,14 +4,17 @@ use std::process::{Command, Stdio};
 #[test]
 fn desktop_roundtrip() {
     let home = tempfile::tempdir().unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_hades2-buddy"))
-        .arg("--buddy-plugin-ui")
-        .env("HADES2_SAVE_DIR", "./tests/none")
-        .env("HADES2_BUDDY_HOME", home.path())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut child = Command::new(
+        std::env::var_os("HADES2_TEST_BINARY")
+            .unwrap_or_else(|| env!("CARGO_BIN_EXE_hades2-buddy").into()),
+    )
+    .arg("--buddy-plugin-ui")
+    .env("HADES2_SAVE_DIR", "./tests/none")
+    .env("HADES2_BUDDY_HOME", home.path())
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .spawn()
+    .unwrap();
     let mut input = child.stdin.take().unwrap();
     let mut output = child.stdout.take().unwrap();
     for (w, h) in [(1280, 800), (720, 412), (640, 480), (480, 320), (1400, 950)] {

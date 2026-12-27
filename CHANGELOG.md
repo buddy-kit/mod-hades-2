@@ -9,3 +9,4 @@
 - Desktop + CLI — Compare doors, boons, Hammers, Poms and shop choices across 15 Aspect plans. Review recorded offers without using future picks.
 - Desktop — Browse an interactive build planner, compare two rewards and search the Chronicle by weapon or Aspect. Includes native Buddy window, picker theme and original lunar artwork.
 - In-game — Try optional English boon and Hammer hints on macOS 14+ using local Vision recognition. Screen capture stays off until you start it.
+- In-game — Test an optional SteamOS observer for ordinary visible exits and choice screens with an existing Hell2Modding profile. The native checkpoint reader remains independent.
