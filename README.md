@@ -8,7 +8,9 @@ With Buddy 0.2.0 installed, unpack the matching local test archive and run `sh i
 
 - **Builds** — Choose one of 24 Aspect plans on the left. Click boons to mark them as held. Try **Glorious Disaster**, select **Prominence Flare** and compare Zeus with a Pom. Now select Heaven Strike. With the two prerequisite groups filled, a Duo becomes possible. Changing plans resets the preview.
 - **Chronicle** — Browse the newest local profile. Select a night and a saved choice to compare the actual pick with advice for a matching Aspect. Use **Plan from night** to load that build into the planner. Compare potential Pom targets or set gold and prices in Shop. Older nights often retain summaries only. Records may show internal names for uncommon traits.
-- **Settings** — See checkpoint discovery, profile status and Buddy display preferences. Use Tab and Up/Down to browse, and a pointer or touchscreen for controls.
+- **Settings** — General has Buddy scale, prereleases, game management and a controller guide. Connections has device grants, pairing and remote build controls. Hades II has the overlay, current checkpoint, icons and save locations.
+
+Use the bumpers to reach Settings and triggers to cycle sections. D-pad up/down moves between rows, left/right adjusts a value, confirm activates the selected row and back returns to Builds. Each section remembers its row while the plugin is open. Focus the pairing code field and use the controller keyboard to type. With a physical keyboard use Page Up/Page Down, arrows and Enter.
 
 The game can run on the same Mac or SteamOS machine. Checkpoints refresh while the plugin is open. They do not prove which menu or exits are currently visible. The planner supports manual door comparisons. The [optional SteamOS observer](observer/README.md) can supply visible choices to the same engine for experimental in-game hints. No game inputs are sent.
 
@@ -32,7 +34,7 @@ For headless setups use `--peers id`, `--peers share ID` on the source, `--peers
 
 ### SteamOS display
 
-**Settings → Copy launch command** copies the installed executable path and Steam wrapper. Use it with Hades II only. This experimental X11 / Gamescope overlay shows two outstanding build goals from the latest checkpoint. It can lag a pick. Set `HADES2_HEADLESS=1` to record without this display. The wrapper starts the game first and leaves it running if display setup fails.
+**Settings → Hades II → Copy launch command** copies the installed executable path and Steam wrapper. Use it with Hades II only. This experimental X11 / Gamescope overlay shows two outstanding build goals from the latest checkpoint. It can lag a pick. Set `HADES2_HEADLESS=1` to record without this display. The wrapper starts the game first and leaves it running if display setup fails.
 
 For exact Olympian choices, Poms, Hammers, priced world shops, rerolls and fork hints, follow the [observer instructions](observer/README.md). Use its bridge launcher instead of stacking wrappers. The Linux package includes these optional profile files. Installation leaves Steam settings, mod managers and game files untouched.
 
@@ -40,7 +42,7 @@ On a confirmed connection, the receiving device can enable **Allow overlay chang
 
 ## Experimental Mac overlay
 
-On macOS 14 or newer, select a plan in Builds, mark any held boons, then use **Settings → Start overlay**. The first manual start asks macOS for Screen Recording access. If macOS requires a restart, reopen Buddy after granting access. Use **Stop overlay** to end capture.
+On macOS 14 or newer, select a plan in Builds, mark any held boons, then use **Settings → Hades II → Start overlay**. Launching the game or auto-starting the Buddy viewer leaves capture off. The first manual overlay start asks macOS for Screen Recording access. If macOS requires a restart, reopen Buddy after granting access. Use **Stop overlay** to end capture.
 
 The helper looks only for the foreground native Hades II window. It passes local text observations to Rust and keeps no images. It requires an English boon or Hammer heading and at least two recognized titles on consecutive observations. It uses the loadout at startup. Restart it after editing the plan. This preview can miss text and cannot reliably detect disabled choices. It does not read door icons. The offline fixture exercises Vision without capturing a screen.
 
