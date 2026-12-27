@@ -12,7 +12,7 @@ pub const JADE: Color32 = Color32::from_rgb(24, 62, 62);
 pub const LILAC: Color32 = Color32::from_rgb(194, 157, 251);
 
 pub fn heading(n: f32) -> FontId {
-    FontId::new(n, FontFamily::Name("Moon".into()))
+    FontId::new(n, FontFamily::Name("Caesar Dressing".into()))
 }
 pub fn bold(n: f32) -> FontId {
     FontId::new(n, FontFamily::Name("Strong".into()))
@@ -27,8 +27,8 @@ pub fn setup(ctx: &Context) {
             body.clone(),
         ),
         (
-            "Moon",
-            include_bytes!("../../assets/spectral/SpectralSC-Medium.ttf").as_slice(),
+            "Caesar Dressing",
+            include_bytes!("../../assets/caesar-dressing/CaesarDressing-Regular.ttf").as_slice(),
             heading(15.).family,
         ),
         (
@@ -61,6 +61,7 @@ pub fn setup(ctx: &Context) {
         s.spacing.button_padding = vec2(10., 6.);
         s.text_styles
             .insert(TextStyle::Body, FontId::proportional(16.));
+        s.text_styles.insert(TextStyle::Heading, heading(23.));
         s.text_styles.insert(TextStyle::Button, bold(15.));
     });
 }
@@ -192,7 +193,7 @@ pub fn icon(ui: &Ui, id: &str, r: Rect, tint: Color32) {
                 .chars()
                 .next()
                 .unwrap_or('?'),
-            bold(r.height() * 0.39),
+            heading(r.height() * 0.39),
             tint,
         );
     }

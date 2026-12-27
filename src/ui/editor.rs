@@ -432,7 +432,7 @@ impl App {
             }
         });
         line(ui);
-        ui.collapsing("Import or share", |ui| {
+        ui.collapsing(RichText::new("Import or share").font(heading(18.)), |ui| {
             ui.label("BrokenBuilds Boon Synergy Explorer link or Buddy JSON");
             ui.add(
                 TextEdit::multiline(&mut self.editor.input)

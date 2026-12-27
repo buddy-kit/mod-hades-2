@@ -64,10 +64,10 @@ def main():
                         ROOT / "macos/Vision.swift", "-o", dest / "hades2-vision"], check=True)
     for name in ("README.md", "CHANGELOG.md", "buddy-icon.png", "buddy-window.json", "buddy-theme.css"):
         shutil.copy2(ROOT / name, dest)
-    shutil.copy2(ROOT / "assets/spectral/SpectralSC-Medium.ttf", dest / "buddy-heading.ttf")
+    shutil.copy2(ROOT / "assets/caesar-dressing/CaesarDressing-Regular.ttf", dest / "buddy-heading.ttf")
     licenses = dest / "licenses"
     licenses.mkdir(exist_ok=True)
-    for font in ("lato", "spectral"):
+    for font in ("lato", "caesar-dressing"):
         shutil.copy2(ROOT / "assets" / font / "OFL.txt", licenses / (font + "-OFL.txt"))
     notices(target, licenses / "ThirdPartyNotices.txt")
     if target.endswith("-linux-gnu"):

@@ -230,7 +230,7 @@ impl Connections {
             let id = d.id.clone();
             ui.push_id(&id, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(&d.label).font(bold(18.)).color(IVORY))
+                    ui.label(RichText::new(&d.label).font(heading(18.)).color(IVORY))
                         .on_hover_text(&id);
                     note(ui, format!("{}  ·  {}", &id[..10], d.status()));
                 });
@@ -276,7 +276,7 @@ impl Connections {
                     i.code,
                     i.expires.saturating_sub(buddy_net::invites::now())
                 ))
-                .font(bold(22.))
+                .font(heading(22.))
                 .color(GOLD),
             );
         }

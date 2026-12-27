@@ -241,7 +241,7 @@ impl App {
                 ui.set_min_width(ui.available_width());
                 if let Ok(Some(best)) = d.rank_for(plan) {
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new(best.title).color(MINT).font(bold(18.)));
+                        ui.label(RichText::new(best.title).color(MINT).font(heading(18.)));
                         ui.label(best.reason);
                     });
                 } else {

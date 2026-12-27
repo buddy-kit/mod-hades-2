@@ -83,7 +83,7 @@ impl Settings {
                 r.center(),
                 Align2::CENTER_CENTER,
                 name,
-                bold(17.),
+                heading(if w < 130. { 16. } else { 19. }),
                 if active { MINT } else { IVORY },
             );
             if active {
@@ -187,7 +187,7 @@ impl Settings {
                 r.right_center() - vec2(16., 0.),
                 Align2::RIGHT_CENTER,
                 v,
-                bold(16.),
+                heading(16.),
                 if selected { MINT } else { GOLD },
             )
             .width();
@@ -197,7 +197,7 @@ impl Settings {
             r.left_center() + vec2(31., 0.),
             Align2::LEFT_CENTER,
             label,
-            bold(17.),
+            heading(17.),
             color,
         );
         if !response.enabled() {
@@ -269,7 +269,7 @@ impl Settings {
             rect.left_center() + vec2(31., 0.),
             Align2::LEFT_CENTER,
             "Pairing code",
-            bold(17.),
+            heading(17.),
             if selected { MINT } else { IVORY },
         );
     }

@@ -32,7 +32,7 @@ impl App {
                 plans::weapon(&n.weapon),
                 plans::aspect(&n.aspect)
             ))
-            .font(bold(19.))
+            .font(heading(19.))
             .color(MINT),
         );
         ui.horizontal_wrapped(|ui| {

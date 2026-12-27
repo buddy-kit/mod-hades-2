@@ -200,15 +200,17 @@ impl App {
                         ui.label(RichText::new("Hades II").font(heading(25.)).color(GOLD));
                         ui.add_space(16.);
                     }
-                    ui.selectable_value(&mut self.tab, Tab::Builds, "Builds");
+                    let tab_label =
+                        |name| RichText::new(name).font(heading(if small { 16. } else { 18. }));
+                    ui.selectable_value(&mut self.tab, Tab::Builds, tab_label("Builds"));
                     if self.tab == Tab::Editor {
-                        ui.label(RichText::new("Editor").color(MINT));
+                        ui.label(tab_label("Editor").color(MINT));
                     }
-                    ui.selectable_value(&mut self.tab, Tab::History, "Chronicle");
-                    ui.selectable_value(&mut self.tab, Tab::Settings, "Settings");
+                    ui.selectable_value(&mut self.tab, Tab::History, tab_label("Chronicle"));
+                    ui.selectable_value(&mut self.tab, Tab::Settings, tab_label("Settings"));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if buddy_plugin_api::window_mode(ctx) == Some(true)
-                            && ui.button("Games").clicked()
+                            && ui.button(tab_label("Games")).clicked()
                         {
                             buddy_plugin_api::open_games(ctx)
                         }
@@ -314,7 +316,10 @@ impl App {
                         Tab::Builds => {
                             self.build_actions(ui);
                             if small {
-                                ui.collapsing("Filter paths", |ui| self.filters(ui));
+                                ui.collapsing(
+                                    RichText::new("Filter paths").font(heading(18.)),
+                                    |ui| self.filters(ui),
+                                );
                             }
                             if !self.visible().is_empty() {
                                 self.planner(ui)
@@ -392,12 +397,12 @@ impl App {
                         response.scroll_to_me(Some(Align::Center))
                     }
                     if ui.is_rect_visible(r) {
-                        let p = ui.painter();
+                        let p = ui.painter_at(r);
                         if active || response.hovered() {
                             p.rect_filled(r, 5., if active { JADE } else { PANEL });
                         }
                         diamond(
-                            p,
+                            &p,
                             r.left_center() + vec2(12., 0.),
                             7.,
                             if active { MINT } else { LINE },
@@ -408,7 +413,7 @@ impl App {
                             pos2(x, r.top() + 4.),
                             Align2::LEFT_TOP,
                             title,
-                            bold(if r.width() < 218. { 15. } else { 17. }),
+                            heading(if r.width() < 218. { 15. } else { 17. }),
                             if active { MINT } else { IVORY },
                         );
                         p.text(
