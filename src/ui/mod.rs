@@ -1,4 +1,5 @@
 mod art;
+mod connections;
 mod history;
 mod planner;
 #[cfg(target_os = "macos")]
@@ -24,6 +25,7 @@ enum Tab {
 type Update = Result<(u32, Profile), String>;
 #[derive(Default)]
 struct App {
+    connections: connections::Connections,
     #[cfg(target_os = "macos")]
     vision: vision::Vision,
     tab: Tab,
@@ -383,6 +385,7 @@ impl App {
                 buddy_plugin_api::update_general(ui.ctx(), g)
             }
         }
+        self.connections.settings(ui);
         #[cfg(target_os = "macos")]
         self.overlay(ui);
         ui.add_space(12.);

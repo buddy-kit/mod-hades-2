@@ -7,7 +7,8 @@ use crate::{
 use egui::*;
 impl App {
     pub(super) fn history(&mut self, ui: &mut Ui) {
-        let Some(n) = self.nights().nth(self.night).cloned() else {
+        let from = self.connections.source(ui, &mut self.screen);
+        let Some(n) = from.or_else(|| self.nights().nth(self.night).cloned()) else {
             ui.label(RichText::new("Chronicle").font(heading(27.)).color(GOLD));
             ui.label(&self.status);
             ui.label("Your first saved night will appear here. You can try the build planner now.");
@@ -35,6 +36,7 @@ impl App {
             for detail in [
                 n.outcome.to_owned(),
                 format!("Time  {t}"),
+                format!("Depth  {}", n.depth.map_or("—".into(), |d| d.to_string())),
                 format!("Fear  {}", n.fear.map_or("—".into(), |v| v.to_string())),
                 format!("{} choices", n.screens.len()),
             ] {
