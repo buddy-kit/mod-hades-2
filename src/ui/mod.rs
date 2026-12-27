@@ -2,6 +2,7 @@ mod art;
 mod connections;
 mod editor;
 mod history;
+mod pad;
 mod planner;
 #[cfg(target_os = "macos")]
 mod vision;
@@ -435,7 +436,7 @@ impl App {
         ui.label("Checks the newest local profile every two seconds. A saved choice may already be over. No game files are modified.");
         ui.add_space(12.);
         ui.label(RichText::new("Controls").font(heading(22.)).color(GOLD));
-        ui.label("Tab changes pages. Up and Down browse builds or nights. Use the pointer or touchscreen to compare rewards. Changes in the planner only affect the preview.");
+        ui.label("Tab changes pages. Up and Down browse builds or nights. Use the D-pad to focus, left stick to point, right stick to scroll, bumpers for pages and triggers for paths or gods. X opens the controller keyboard in a text field.");
     }
 }
 pub fn serve() -> std::io::Result<()> {
@@ -443,5 +444,17 @@ pub fn serve() -> std::io::Result<()> {
     setup(&ctx);
     let _recorder = crate::peers::background();
     let mut app = App::start(&ctx);
-    buddy_plugin_api::serve(&ctx, |ctx| app.draw(ctx))
+    let pad = std::cell::RefCell::new(pad::Pad::start());
+    buddy_plugin_api::run_with_input(
+        &ctx,
+        std::io::stdin().lock(),
+        std::io::stdout().lock(),
+        |ctx, raw| pad.borrow_mut().poll(ctx, raw),
+        |ctx| {
+            let mut p = pad.borrow_mut();
+            app.controls(ctx, &mut p);
+            app.draw(ctx);
+            p.paint(ctx);
+        },
+    )
 }

@@ -451,8 +451,9 @@ impl App {
                         Err(e) => self.editor.notice = e.to_string(),
                     }
                 }
-                if ui.button("Show JSON").clicked() {
+                if ui.button("Copy JSON").clicked() {
                     self.editor.input = serde_json::to_string(&b).unwrap();
+                    ui.ctx().copy_text(self.editor.input.clone());
                 }
             });
         });
