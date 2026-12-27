@@ -34,4 +34,6 @@ For SteamOS use `x86_64-unknown-linux-gnu`. Intel Mac is a build target, with no
 
 Read the [telemetry notes](docs/telemetry.md), [advisor and validation notes](docs/builds.md), [initial investigation](docs/hades-ii.md) and [game onboarding checklist](docs/adding-a-game.md).
 
+The planner and Chronicle resolve icons from your own installed game. The Rust reader handles the [720p GUI package](https://sgg-modding.github.io/Hades2ModWiki/docs/creating-mods/texture-packages/custom-pkg-packages) directly, following the [deppth format reference](https://github.com/SGG-Modding/deppth). Run `--check-art` to check detection. For custom locations set `HADES2_CONTENT` to the Content directory. Missing or unsupported packs fall back to letter symbols. No game script is executed.
+
 Original geometric artwork. [Spectral SC](https://github.com/google/fonts/tree/main/ofl/spectralsc) and [Lato](https://github.com/google/fonts/tree/main/ofl/lato) are bundled under the SIL Open Font License. No Supergiant artwork or scripts are packaged.
