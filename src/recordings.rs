@@ -1,0 +1,187 @@
+//! One newline per observed checkpoint. Completed segments never change.
+use crate::model::{Night, Profile};
+use anyhow::{Context, Result, ensure};
+use buddy_net::recordings::{Library, Live};
+use std::{
+    fs::{self, File},
+    io::{BufRead, BufReader, Write},
+    path::{Path, PathBuf},
+};
+
+fn valid(s: &str, ext: &str) -> bool {
+    s.strip_prefix("night-")
+        .and_then(|s| s.strip_suffix(ext))
+        .is_some_and(|s| {
+            (6..=72).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        })
+}
+pub fn library(root: &Path) -> Library {
+    Library {
+        protocol: b"buddy/hades2/recordings/1",
+        originals: root.join("library/recordings"),
+        cache: root.join("paired"),
+        accept: |s| valid(s, ".archive"),
+        validate: |f| read(f).map(drop),
+        live: Some(Live {
+            accept: |s| valid(s, ".jsonl"),
+            completed_name: |s| {
+                s.strip_suffix(".jsonl")
+                    .map(|stem| format!("{stem}.archive"))
+            },
+            validate: |f| read(f).map(drop),
+        }),
+    }
+}
+pub fn read(f: &File) -> Result<Vec<Night>> {
+    ensure!(f.metadata()?.len() <= 16 << 20, "segment too large");
+    let mut rows: Vec<Night> = vec![];
+    let mut reader = BufReader::new(f);
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if reader.read_until(b'\n', &mut line)? == 0 {
+            break;
+        }
+        ensure!(
+            line.ends_with(b"\n") && line.len() <= 256 << 10 && rows.len() < 512,
+            "invalid checkpoint row"
+        );
+        let n: Night = serde_json::from_slice(&line)?;
+        ensure!(
+            n.number > 0
+                && n.traits.len() <= 512
+                && n.screens.len() <= 256
+                && n.screens.iter().all(|s| s.options.len() <= 32)
+                && rows.first().is_none_or(|r| r.number == n.number),
+            "invalid night"
+        );
+        rows.push(n);
+    }
+    ensure!(!rows.is_empty(), "empty segment");
+    Ok(rows)
+}
+fn finish(path: &Path) -> Result<()> {
+    let target = path.with_extension("archive");
+    ensure!(!target.exists(), "archive exists");
+    fs::rename(path, target)?;
+    Ok(())
+}
+pub struct Recorder {
+    _lock: File,
+    dir: PathBuf,
+    active: Option<(u32, PathBuf, Night, usize)>,
+}
+impl Recorder {
+    pub fn open(root: &Path) -> Result<Self> {
+        let dir = library(root).originals;
+        fs::create_dir_all(&dir)?;
+        let lock = File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(root.join("recorder.lock"))?;
+        lock.try_lock().context("another recorder is active")?;
+        for e in fs::read_dir(&dir)?.flatten() {
+            let path = e.path();
+            if valid(&e.file_name().to_string_lossy(), ".jsonl")
+                && e.file_type()?.is_file()
+                && read(&File::open(&path)?).is_ok()
+            {
+                finish(&path)?;
+            }
+        }
+        Ok(Self {
+            _lock: lock,
+            dir,
+            active: None,
+        })
+    }
+    fn close(&mut self) -> Result<()> {
+        if let Some((_, path, _, _)) = &self.active {
+            finish(path)?;
+        }
+        self.active = None;
+        Ok(())
+    }
+    fn append(&mut self, slot: u32, n: &Night) -> Result<()> {
+        let mut row = serde_json::to_vec(n)?;
+        row.push(b'\n');
+        ensure!(row.len() <= 256 << 10, "large checkpoint");
+        if let Some((_, p, last, count)) = &self.active {
+            if last == n {
+                return Ok(());
+            }
+            if *count >= 512 || p.metadata()?.len() + row.len() as u64 > 16 << 20 {
+                self.close()?;
+            }
+        }
+        if let Some((_, p, last, count)) = &mut self.active {
+            File::options().append(true).open(p)?.write_all(&row)?;
+            *last = n.clone();
+            *count += 1;
+        } else {
+            let mut f = tempfile::Builder::new()
+                .prefix("night-")
+                .rand_bytes(14)
+                .suffix(".jsonl")
+                .tempfile_in(&self.dir)?;
+            f.write_all(&row)?;
+            let (_, path) = f.keep()?;
+            self.active = Some((slot, path, n.clone(), 1));
+        }
+        Ok(())
+    }
+    pub fn observe(&mut self, slot: u32, p: &Profile) -> Result<()> {
+        if let Some((old, _, n, _)) = &self.active
+            && (*old != slot || p.current.as_ref().is_none_or(|c| c.number != n.number))
+        {
+            if *old == slot
+                && let Some(end) = p.history.iter().find(|h| h.number == n.number)
+            {
+                self.append(slot, end)?;
+            }
+            self.close()?;
+        }
+        if let Some(n) = &p.current {
+            self.append(slot, n)?;
+        }
+        Ok(())
+    }
+}
+impl Drop for Recorder {
+    fn drop(&mut self) {
+        let _ = self.close();
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn live_to_immutable() -> Result<()> {
+        let t = tempfile::tempdir()?;
+        let mut r = Recorder::open(t.path())?;
+        assert!(Recorder::open(t.path()).is_err());
+        let mut p = Profile {
+            current: Some(Night {
+                number: 42,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        r.observe(1, &p)?;
+        r.observe(1, &p)?;
+        let path = r.active.as_ref().unwrap().1.clone();
+        assert!(valid(path.file_name().unwrap().to_str().unwrap(), ".jsonl"));
+        p.current.as_mut().unwrap().depth = Some(2);
+        r.observe(1, &p)?;
+        assert_eq!(read(&File::open(&path)?)?.len(), 2);
+        let mut n = p.current.take().unwrap();
+        n.outcome = "Cleared".into();
+        p.history.push(n);
+        r.observe(1, &p)?;
+        assert!(!path.exists());
+        assert_eq!(read(&File::open(path.with_extension("archive"))?)?.len(), 3);
+        assert!(!valid("night-../private.jsonl", ".jsonl"));
+        Ok(())
+    }
+}

@@ -6,6 +6,7 @@ mod model;
 mod paths;
 mod plans;
 mod recognize;
+mod recordings;
 mod replay;
 mod save;
 mod ui;
@@ -104,10 +105,12 @@ fn main() -> Result<()> {
         Some("--watch") => {
             let mut watch = collector::Watch::default();
             let dir = paths::data()?;
+            let mut rec = recordings::Recorder::open(&dir)?;
             let mut error = String::new();
             loop {
                 match watch.poll() {
                     Ok(Some((slot, p))) => {
+                        rec.observe(slot, &p)?;
                         collector::persist(&p, &dir, slot)?;
                         println!("Profile {slot} · {}", collector::summary(&p));
                         error.clear()
