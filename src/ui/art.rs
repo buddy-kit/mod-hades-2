@@ -17,25 +17,12 @@ pub fn heading(n: f32) -> FontId {
 pub fn bold(n: f32) -> FontId {
     FontId::new(n, FontFamily::Name("Strong".into()))
 }
-pub fn setup(ctx: &Context) {
+fn definitions(local: Option<&'static [u8]>) -> FontDefinitions {
     let mut f = FontDefinitions::default();
     let body = FontFamily::Proportional;
     for (name, bytes, family) in [
-        (
-            "Lato",
-            include_bytes!("../../assets/lato/Lato-Regular.ttf").as_slice(),
-            body.clone(),
-        ),
-        (
-            "Caesar Dressing",
-            include_bytes!("../../assets/caesar-dressing/CaesarDressing-Regular.ttf").as_slice(),
-            heading(15.).family,
-        ),
-        (
-            "Strong",
-            include_bytes!("../../assets/lato/Lato-Bold.ttf").as_slice(),
-            bold(15.).family,
-        ),
+        ("Lato", crate::fonts::REGULAR, body.clone()),
+        ("Strong", crate::fonts::BOLD, bold(15.).family),
     ] {
         f.font_data
             .insert(name.into(), FontData::from_static(bytes).into());
@@ -43,7 +30,27 @@ pub fn setup(ctx: &Context) {
         stack.insert(0, name.into());
         f.families.insert(family, stack);
     }
-    ctx.set_fonts(f);
+    if let Some(bytes) = local {
+        let name = "P22 Underground SC Heavy";
+        f.font_data
+            .insert(name.into(), FontData::from_static(bytes).into());
+        for stack in f.families.values_mut() {
+            stack.insert(0, name.into());
+        }
+    }
+    let mut stack = f.families[&body].clone();
+    stack.insert(0, "Caesar Dressing".into());
+    f.font_data.insert(
+        "Caesar Dressing".into(),
+        FontData::from_static(crate::fonts::DISPLAY).into(),
+    );
+    f.families.insert(heading(15.).family, stack);
+    f
+}
+pub fn setup(ctx: &Context) {
+    ctx.set_fonts(definitions(
+        crate::fonts::body().map(|font| font.bytes.as_slice()),
+    ));
     ctx.style_mut(|s| {
         s.visuals = Visuals::dark();
         s.visuals.override_text_color = Some(IVORY);

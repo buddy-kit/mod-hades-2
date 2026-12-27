@@ -42,7 +42,11 @@ fn targets(n: &Night) -> Option<[String; 3]> {
     })
 }
 fn render(text: &[String; 3]) -> Result<Vec<u8>> {
-    let font = FontRef::try_from_slice(include_bytes!("../assets/lato/Lato-Bold.ttf"))?;
+    let fallback = FontRef::try_from_slice(crate::fonts::BOLD)?;
+    let display = FontRef::try_from_slice(crate::fonts::DISPLAY)?;
+    let body = crate::fonts::body()
+        .and_then(|f| FontRef::try_from_slice(&f.bytes).ok())
+        .unwrap_or_else(|| fallback.clone());
     let mut pixels = [35, 17, 15, 255].repeat(W as usize * H as usize);
     for y in 0..H as usize {
         for x in 0..W as usize {
@@ -53,9 +57,17 @@ fn render(text: &[String; 3]) -> Result<Vec<u8>> {
         }
     }
     for (i, s) in text.iter().enumerate() {
-        let scaled = font.as_scaled(PxScale::from([19., 25., 19.][i]));
+        let size = PxScale::from([19., 25., 19.][i]);
         let mut x = 15.;
         for c in s.chars() {
+            let font = if i == 0 && display.glyph_id(c).0 != 0 {
+                &display
+            } else if body.glyph_id(c).0 != 0 {
+                &body
+            } else {
+                &fallback
+            };
+            let scaled = font.as_scaled(size);
             let id = scaled.glyph_id(c);
             let g = id.with_scale_and_position(scaled.scale(), point(x, [23., 51., 75.][i]));
             x += scaled.h_advance(id);

@@ -34,6 +34,15 @@ func fixture() throws -> [String] {
     return try recognize(ctx.makeImage()!)
 }
 
+private func bannerFont() -> NSFont {
+    if let path = ProcessInfo.processInfo.environment["HADES2_P22_FONT"],
+       let provider = CGDataProvider(url: URL(fileURLWithPath: path) as CFURL),
+       let face = CGFont(provider) {
+        return CTFontCreateWithGraphicsFont(face, 15, nil, nil) as NSFont
+    }
+    return NSFont.systemFont(ofSize: 15, weight: .semibold)
+}
+
 @MainActor final class Banner {
     let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: false)
@@ -46,7 +55,7 @@ func fixture() throws -> [String] {
         panel.isReleasedWhenClosed = false
         panel.backgroundColor = NSColor(red: 0.055, green: 0.08, blue: 0.14, alpha: 0.96)
         text.textColor = NSColor(red: 0.52, green: 0.97, blue: 0.8, alpha: 1)
-        text.font = NSFont.systemFont(ofSize: 15, weight: .semibold)
+        text.font = bannerFont()
         text.alignment = .center
         panel.contentView?.addSubview(text)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(clear),
@@ -84,6 +93,16 @@ func fixture() throws -> [String] {
         return try JSONDecoder().decode(String?.self, from: Data(line.utf8))
     }
     @MainActor static func main() async throws {
+        if CommandLine.arguments.dropFirst().first == "--list-underground" {
+            let names = CTFontManagerCopyAvailablePostScriptNames() as? [String] ?? []
+            for name in names where name.localizedCaseInsensitiveContains("underground") {
+                let font = CTFontCreateWithName(name as CFString, 15, nil)
+                if let url = CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL {
+                    print(name + "\t" + url.path)
+                }
+            }
+            return
+        }
         if CommandLine.arguments.dropFirst().first == "--fixture" {
             print(String(decoding: try JSONEncoder().encode(fixture()), as: UTF8.self))
             return
