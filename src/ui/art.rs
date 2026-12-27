@@ -72,6 +72,26 @@ pub fn setup(ctx: &Context) {
         s.text_styles.insert(TextStyle::Button, bold(15.));
     });
 }
+#[test]
+fn body_face_never_displaces_headings_or_removes_fallbacks() {
+    let base = definitions(None);
+    let custom = definitions(Some(crate::fonts::BOLD));
+    for family in [
+        FontFamily::Proportional,
+        FontFamily::Monospace,
+        bold(16.).family,
+    ] {
+        let stack = &custom.families[&family];
+        assert_eq!(stack[0], "P22 Underground SC Heavy");
+        assert_eq!(stack[1..], base.families[&family]);
+    }
+    for f in [base, custom] {
+        let stack = &f.families[&heading(19.).family];
+        assert_eq!(stack[0], "Caesar Dressing");
+        assert_eq!(stack[1..], f.families[&FontFamily::Proportional]);
+    }
+}
+
 fn star(p: &Painter, c: Pos2, r: f32, col: Color32) {
     for (a, b) in [(0.23, 1.), (0.82, 0.22)] {
         p.add(Shape::convex_polygon(

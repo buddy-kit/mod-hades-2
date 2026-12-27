@@ -101,7 +101,7 @@ impl App {
         };
         ui.label(
             RichText::new(loadout)
-                .font(super::heading(18.))
+                .font(super::bold(18.))
                 .color(super::IVORY),
         );
         if running {

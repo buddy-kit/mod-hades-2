@@ -14,6 +14,33 @@ const TABS: [(Section, &str); 3] = [
     (Section::Game, "Hades II"),
 ];
 
+#[test]
+fn display_tabs_fit_handheld_and_desktop() {
+    let ctx = Context::default();
+    setup(&ctx);
+    for width in [360., 480., 780.] {
+        let raw = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 120.))),
+            ..Default::default()
+        };
+        let frame = ctx.run(raw, |ctx| {
+            CentralPanel::default().show(ctx, |ui| Settings::default().tabs(ui));
+        });
+        let mut labels = vec![];
+        for item in frame.shapes {
+            if let Shape::Text(t) = item.shape {
+                assert_eq!(
+                    t.galley.job.sections[0].format.font_id.family,
+                    heading(19.).family
+                );
+                assert!(t.galley.size().x + 8. <= (width - 16.) / 3.);
+                labels.push(t.galley.text().to_owned());
+            }
+        }
+        assert_eq!(labels, TABS.map(|(_, name)| name));
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Settings {
     section: Section,
@@ -187,7 +214,7 @@ impl Settings {
                 r.right_center() - vec2(16., 0.),
                 Align2::RIGHT_CENTER,
                 v,
-                heading(16.),
+                bold(16.),
                 if selected { MINT } else { GOLD },
             )
             .width();

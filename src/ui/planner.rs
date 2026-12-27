@@ -274,7 +274,7 @@ impl App {
                         ui.label(
                             RichText::new(why)
                                 .color(if got { MINT } else { IVORY })
-                                .font(bold(16.)),
+                                .font(heading(17.)),
                         );
                         ui.spacing_mut().item_spacing = vec2(6., 3.);
                         ui.spacing_mut().button_padding = vec2(9., 3.);

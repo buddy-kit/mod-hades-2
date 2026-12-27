@@ -276,7 +276,7 @@ impl Connections {
                     i.code,
                     i.expires.saturating_sub(buddy_net::invites::now())
                 ))
-                .font(heading(22.))
+                .font(bold(22.))
                 .color(GOLD),
             );
         }
