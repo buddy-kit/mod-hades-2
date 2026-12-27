@@ -228,6 +228,203 @@ pub const PLANS: &[Plan] = &[
         ],
         duo: Some(("SteamBoon", "Poseidon", "Hestia")),
     },
+    Plan {
+        key: "circe",
+        name: "Twin Circles",
+        weapon: "WeaponStaffSwing",
+        aspect: "StaffClearCastAspect",
+        play: "Set two Casts across the enemy’s path. Overlap them under a stationary target and stay inside for Magick recovery with Lucid Gain.",
+        goals: &[
+            Goal(
+                "Damage foes in both circles",
+                &[
+                    "ZeusCastBoon",
+                    "DemeterCastBoon",
+                    "ApolloCastBoon",
+                    "HestiaCastBoon",
+                ],
+            ),
+            Goal(
+                "Recover while casting",
+                &["ApolloManaBoon", "HeraManaBoon", "ZeusManaBoon"],
+            ),
+            Goal(
+                "Add an Ω Cast burst",
+                &["ApolloExCastBoon", "PoseidonExCastBoon"],
+            ),
+            Goal("Cover more ground", &["ApolloCastAreaBoon", "CastNovaBoon"]),
+        ],
+        hammers: &["StaffTripleShotTrait", "StaffExAoETrait"],
+        duo: None,
+    },
+    Plan {
+        key: "glory",
+        name: "Glory Drive",
+        weapon: "WeaponLob",
+        aspect: "LobImpulseAspect",
+        play: "Fire skulls to fill Glory. Spend it on a charged Special through the crowd, then circle back for ammunition.",
+        goals: &[
+            Goal(
+                "Build Glory with heavy hits",
+                &[
+                    "HephaestusWeaponBoon",
+                    "AphroditeWeaponBoon",
+                    "ApolloWeaponBoon",
+                ],
+            ),
+            Goal(
+                "Boost the drive",
+                &[
+                    "AphroditeSpecialBoon",
+                    "ApolloSpecialBoon",
+                    "HeraSpecialBoon",
+                ],
+            ),
+            GAIN,
+            Goal(
+                "Cluster the targets",
+                &["AphroditeCastBoon", "DemeterCastBoon"],
+            ),
+        ],
+        hammers: &[
+            "LobInOutSpecialExTrait",
+            "LobPulseAmmoCollectTrait",
+            "LobSturdySpecialTrait",
+        ],
+        duo: None,
+    },
+    Plan {
+        key: "array",
+        name: "Full Salvo",
+        weapon: "WeaponLob",
+        aspect: "LobAmmoBoostAspect",
+        play: "Throw a short volley and use your Special to sweep up the skulls. Aim to hit several targets on each pass.",
+        goals: &[
+            Goal(
+                "Scale each skull impact",
+                &["AphroditeWeaponBoon", "HeraWeaponBoon", "ApolloWeaponBoon"],
+            ),
+            Goal(
+                "Deal damage on retrieval",
+                &["ZeusSpecialBoon", "HephaestusSpecialBoon"],
+            ),
+            Goal(
+                "Keep the return path clear",
+                &["DemeterCastBoon", "HeraCastBoon"],
+            ),
+            GAIN,
+        ],
+        hammers: &["LobAmmoTrait", "LobPulseAmmoTrait", "LobStraightShotTrait"],
+        duo: None,
+    },
+    Plan {
+        key: "eos",
+        name: "Daybreak",
+        weapon: "WeaponTorch",
+        aspect: "TorchSprintRecallAspect",
+        play: "Bring out Daybreaker with an Ω Attack. Send Specials through the pack while your second flame is active.",
+        goals: &[
+            Goal("Spread Blitz with Specials", &["ZeusSpecialBoon"]),
+            GAIN,
+            Goal(
+                "Power the supporting flame",
+                &["ApolloWeaponBoon", "HeraWeaponBoon", "HephaestusWeaponBoon"],
+            ),
+            Goal("Strike twice with lightning", &["DoubleBoltBoon"]),
+        ],
+        hammers: &[
+            "TorchAttackSpeedTrait",
+            "TorchSpecialSpeedTrait",
+            "TorchExSpecialCountTrait",
+        ],
+        duo: None,
+    },
+    Plan {
+        key: "helix",
+        name: "Fire Dance",
+        weapon: "WeaponTorch",
+        aspect: "TorchSpecialDurationAspect",
+        play: "Stack orbiting flames before approaching. Move through groups while the orbits last, then rebuild them from safety.",
+        goals: &[
+            Goal(
+                "Spread damage on contact",
+                &[
+                    "HeraSpecialBoon",
+                    "PoseidonSpecialBoon",
+                    "HestiaSpecialBoon",
+                ],
+            ),
+            GAIN,
+            Goal(
+                "Trap foes in the orbit",
+                &["DemeterCastBoon", "AphroditeCastBoon"],
+            ),
+            Goal(
+                "Press the attack from range",
+                &["ZeusWeaponBoon", "ApolloWeaponBoon"],
+            ),
+        ],
+        hammers: &[
+            "TorchExSpecialCountTrait",
+            "TorchSpecialSpeedTrait",
+            "TorchSpecialImpactTrait",
+        ],
+        duo: None,
+    },
+    Plan {
+        key: "shadow",
+        name: "Backstab",
+        weapon: "WeaponDagger",
+        aspect: "DaggerBackstabAspect",
+        play: "Use the Ω Attack to get behind a target. Finish a short flurry, then leave before it turns.",
+        goals: &[
+            Goal(
+                "Reward fast backstabs",
+                &[
+                    "PoseidonWeaponBoon",
+                    "AphroditeWeaponBoon",
+                    "HestiaWeaponBoon",
+                ],
+            ),
+            Goal(
+                "Hold enemies in place",
+                &["DemeterCastBoon", "ApolloCastBoon"],
+            ),
+            Goal("Accelerate the flurry", &["HermesWeaponBoon"]),
+            GAIN,
+        ],
+        hammers: &[
+            "DaggerBackstabTrait",
+            "DaggerRapidAttackTrait",
+            "DaggerFinalHitTrait",
+        ],
+        duo: None,
+    },
+    Plan {
+        key: "chop",
+        name: "Heavy Harvest",
+        weapon: "WeaponAxe",
+        aspect: "AxeRecoveryAspect",
+        play: "Keep targets in your Cast while you finish the heavy Attack sequence. Start a spin from a safe distance against groups.",
+        goals: &[
+            Goal(
+                "Multiply the large base hit",
+                &["AphroditeWeaponBoon", "ApolloWeaponBoon", "HeraWeaponBoon"],
+            ),
+            Goal(
+                "Protect the slow finisher",
+                &["DemeterCastBoon", "AphroditeCastBoon"],
+            ),
+            Goal("Shorten the wind-up", &["HermesWeaponBoon"]),
+            GAIN,
+        ],
+        hammers: &[
+            "AxeAttackRecoveryTrait",
+            "AxeMassiveThirdStrikeTrait",
+            "AxeSpinSpeedTrait",
+        ],
+        duo: None,
+    },
 ];
 pub fn weapon(id: &str) -> &str {
     match id {
@@ -272,7 +469,8 @@ pub fn aspect(id: &str) -> &str {
 pub fn god(id: &str) -> Option<&'static str> {
     match id {
         "FireballManaSpecialBoon" | "BurnStackBoon" | "CastProjectileBoon" => Some("Hestia"),
-        "FocusLightningBoon" | "CastAnywhereBoon" => Some("Zeus"),
+        "CastNovaBoon" => Some("Demeter"),
+        "DoubleBoltBoon" | "FocusLightningBoon" | "CastAnywhereBoon" => Some("Zeus"),
         _ => [
             "Apollo",
             "Zeus",
@@ -291,6 +489,18 @@ pub fn god(id: &str) -> Option<&'static str> {
 }
 pub fn label(id: &str) -> String {
     let name = match id {
+        "ApolloCastAreaBoon" => "Super Nova",
+        "CastNovaBoon" => "Arctic Gale",
+        "DoubleBoltBoon" => "Double Strike",
+        "LobInOutSpecialExTrait" => "Twisting Crash",
+        "LobPulseAmmoCollectTrait" => "Possessed Array",
+        "LobAmmoTrait" => "Bolstered Array",
+        "TorchAttackSpeedTrait" => "Furious Blaze",
+        "DaggerBackstabTrait" => "Skulking Onslaught",
+        "DaggerRapidAttackTrait" => "Rapid Onslaught",
+        "DaggerFinalHitTrait" => "Wicked Onslaught",
+        "AxeAttackRecoveryTrait" => "Rapid Hack",
+        "AxeMassiveThirdStrikeTrait" => "Executioner's Chop",
         "ApolloExCastBoon" => "Prominence Flare",
         "ApolloSecondStageCastBoon" => "Glorious Disaster",
         "SteamBoon" => "Scalding Vapor",

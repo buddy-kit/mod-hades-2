@@ -3,6 +3,7 @@ mod collector;
 mod model;
 mod paths;
 mod plans;
+mod replay;
 mod save;
 use anyhow::{Context, Result, bail};
 use std::{
@@ -33,6 +34,17 @@ fn main() -> Result<()> {
             } else {
                 writeln!(out, "{}", collector::summary(&p))?
             }
+        }
+        Some("--replay") => {
+            anyhow::ensure!(
+                args.len() > 1,
+                "--replay needs one or more run-record files"
+            );
+            let mut audit = replay::Audit::default();
+            for path in &args[1..] {
+                audit.add(path.as_ref())?
+            }
+            serde_json::to_writer_pretty(io::stdout().lock(), &audit)?;
         }
         Some("--plans") => {
             for p in plans::PLANS {
