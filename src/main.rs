@@ -1,5 +1,6 @@
 mod advisor;
 mod bridge;
+mod builds;
 mod collector;
 mod icons;
 mod model;
