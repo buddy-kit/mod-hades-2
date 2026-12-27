@@ -49,7 +49,7 @@ impl Connections {
     fn report(&mut self, result: anyhow::Result<()>) {
         self.notice = result.map_or_else(|e| e.to_string(), |_| "Updated Hades II access".into());
     }
-    pub fn settings(&mut self, ui: &mut Ui) {
+    pub fn settings(&mut self, ui: &mut Ui, selected: Option<&crate::builds::Build>) {
         self.init();
         ui.label(RichText::new("Connections").font(heading(23.)).color(MINT));
         if let Some(rx) = &self.task
@@ -120,6 +120,14 @@ impl Connections {
         let mut devices = p.trusted_devices().unwrap_or_default();
         devices.extend(p.followed());
         devices.extend(p.readers());
+        if let Some(b) = peers::incoming() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(format!("Remote overlay · {}", b.name));
+                if ui.button("Use local plan").clicked() {
+                    self.report(peers::clear());
+                }
+            });
+        }
         for id in devices {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
@@ -135,6 +143,25 @@ impl Connections {
                     || p.followed().contains(&id)
                     || p.readers().contains(&id)
                 {
+                    if p.confirmed_pairs().contains(&id) {
+                        let mut allow = p.settings_editors().contains(&id);
+                        if ui.checkbox(&mut allow, "Allow overlay changes").changed() {
+                            self.report(p.allow_settings(&id, allow));
+                        }
+                        if let Some(b) = selected
+                            && ui
+                                .add_enabled(
+                                    self.task.is_none(),
+                                    Button::new("Send selected build"),
+                                )
+                                .clicked()
+                        {
+                            let p = p.clone();
+                            let to = id.clone();
+                            let b = b.clone();
+                            self.spawn(move || Ok((peers::send(&p, &to, &b)?, None)));
+                        }
+                    }
                     if ui.button("Disconnect Hades II").clicked() {
                         self.report(p.set(&id, Access::Forget));
                     }

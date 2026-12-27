@@ -6,7 +6,80 @@ use buddy_net::{
 };
 use std::{fs, path::Path, sync::Mutex, thread, time::Duration};
 
-static SERVICE: PeerService = PeerService::new(|_, _| bail!("No remote settings configured"));
+// An explicit per-device grant controls a single HUD override, never the build library.
+static SERVICE: PeerService = PeerService::new(|id, body| {
+    let p = replica()?;
+    apply(&paths::data()?, id, body, p.settings_editors().contains(id))
+});
+fn apply(root: &Path, id: &str, body: &[u8], allowed: bool) -> Result<Vec<u8>> {
+    use std::io::Write;
+    if !allowed {
+        return Ok(b"denied".to_vec());
+    }
+    let Ok(build) = serde_json::from_slice::<crate::builds::Build>(body) else {
+        return Ok(b"invalid".to_vec());
+    };
+    if build.validate().is_err() {
+        return Ok(b"invalid".to_vec());
+    }
+    let mut tmp = tempfile::NamedTempFile::new_in(root)?;
+    serde_json::to_writer(&mut tmp, &(id, build))?;
+    tmp.flush()?;
+    tmp.persist(root.join("overlay-path.json"))?;
+    Ok(b"applied".to_vec())
+}
+pub fn incoming() -> Option<crate::builds::Build> {
+    let path = paths::data().ok()?.join("overlay-path.json");
+    if path.metadata().ok()?.len() > 2048 {
+        return None;
+    }
+    let (id, b): (String, crate::builds::Build) =
+        serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+    b.validate().ok()?;
+    replica()
+        .ok()?
+        .settings_editors()
+        .contains(&id)
+        .then_some(b)
+}
+pub fn clear() -> Result<()> {
+    let path = paths::data()?.join("overlay-path.json");
+    if path.try_exists()? {
+        fs::remove_file(path)?;
+    }
+    Ok(())
+}
+pub fn overlay() -> Option<crate::builds::Build> {
+    incoming().or_else(|| crate::builds::Book::load().ok()?.selected().cloned())
+}
+pub fn send(p: &Replica, id: &str, b: &crate::builds::Build) -> Result<String> {
+    let body = serde_json::to_vec(b)?;
+    let response = runtime()?.block_on(SERVICE.request(p, id, &body))?;
+    Ok(match response.as_slice() {
+        b"applied" => "Build applied to the other device’s overlay",
+        b"denied" => "Enable overlay changes on the receiving device first",
+        _ => "Build rejected",
+    }
+    .into())
+}
+#[test]
+fn overlay_grant_is_separate() {
+    let t = tempfile::tempdir().unwrap();
+    let b = crate::builds::Build {
+        name: "Test".into(),
+        aspect: "StaffSelfHitAspect".into(),
+        boons: vec!["ZeusWeaponBoon".into()],
+        hammers: vec![],
+    };
+    let data = serde_json::to_vec(&b).unwrap();
+    assert_eq!(apply(t.path(), "device", &data, false).unwrap(), b"denied");
+    assert_eq!(apply(t.path(), "device", b"{}", true).unwrap(), b"invalid");
+    assert_eq!(fs::read_dir(t.path()).unwrap().count(), 0);
+    assert_eq!(apply(t.path(), "device", &data, true).unwrap(), b"applied");
+    assert!(t.path().join("overlay-path.json").exists());
+    assert!(!t.path().join("builds-v1.json").exists());
+}
+
 pub fn store() -> Result<DeviceStore> {
     if cfg!(test) || std::env::var_os("HADES2_BUDDY_HOME").is_some() {
         Ok(DeviceStore::at(paths::data()?.join("test-devices")))

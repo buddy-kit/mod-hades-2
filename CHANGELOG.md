@@ -4,6 +4,9 @@
 
 ### Added
 
+- In-game — Show checkpoint goals with the SteamOS launch wrapper. The optional profile observer checks world shop prices and remaining rerolls before advising.
+- Desktop + In-game — Send a saved overlay path to an approved gaming device with a separate permission for changes.
+
 - Desktop + In-game — Filter by weapon, Aspect and god, save personal builds, choose from three contextual suggestions and use your selected path for matching advice.
 - Desktop + CLI — Import supported BrokenBuilds links or Buddy JSON. Browse, build and type with a controller on macOS and SteamOS.
 

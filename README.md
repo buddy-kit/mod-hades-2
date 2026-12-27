@@ -28,6 +28,14 @@ Open the plugin on the gaming device or use the installed executable as a launch
 
 For headless setups use `--peers id`, `--peers share ID` on the source, `--peers follow ID` on the receiver, or `--peers forget ID` to revoke this game only. Verify each device ID independently. `--watch` also records and serves. A different game may own the shared worker until it exits.
 
+### SteamOS display
+
+**Settings → Copy launch command** copies the installed executable path and Steam wrapper. Use it with Hades II only. This experimental X11 / Gamescope overlay shows two outstanding build goals from the latest checkpoint. It can lag a pick. Set `HADES2_HEADLESS=1` to record without this display. The wrapper starts the game first and leaves it running if display setup fails.
+
+For exact Olympian choices, Poms, Hammers, priced world shops, rerolls and fork hints, follow the [observer instructions](observer/README.md). Use its bridge launcher instead of stacking wrappers. The Linux package includes these optional profile files. Installation leaves Steam settings, mod managers and game files untouched.
+
+On a confirmed connection, the receiving device can enable **Allow overlay changes** for that peer. Select a saved build and use **Send selected build** in the other device’s Connections. This sets a dedicated overlay override. Use **Use local plan** to clear it. A different Aspect still uses its default path. No remote build library edits are allowed.
+
 ## Experimental Mac overlay
 
 On macOS 14 or newer, select a plan in Builds, mark any held boons, then use **Settings → Start overlay**. The first manual start asks macOS for Screen Recording access. If macOS requires a restart, reopen Buddy after granting access. Use **Stop overlay** to end capture.

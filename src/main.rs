@@ -2,6 +2,8 @@ mod advisor;
 mod bridge;
 mod builds;
 mod collector;
+#[cfg(target_os = "linux")]
+mod hud;
 mod icons;
 mod model;
 mod paths;
@@ -46,6 +48,10 @@ fn main() -> Result<()> {
                 .args(&args[3..])
                 .spawn()?;
             let recorder = peers::background();
+            #[cfg(target_os = "linux")]
+            if std::env::var_os("HADES2_HEADLESS").is_none() {
+                hud::start();
+            }
             let status = game.wait()?;
             drop(recorder);
             anyhow::ensure!(status.success(), "game exited with {status}");

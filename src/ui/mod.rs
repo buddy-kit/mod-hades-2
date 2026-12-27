@@ -415,7 +415,21 @@ impl App {
                 buddy_plugin_api::update_general(ui.ctx(), g)
             }
         }
-        self.connections.settings(ui);
+        self.connections.settings(ui, self.editor.book.selected());
+        #[cfg(target_os = "linux")]
+        if let Ok(exe) = std::env::current_exe() {
+            ui.label(
+                RichText::new("SteamOS overlay")
+                    .font(heading(21.))
+                    .color(GOLD),
+            );
+            ui.label("Use this command in Hades II launch options to follow your next two targets. Keep existing options. Exact offers need the optional observer.");
+            let cmd = format!("\"{}\" --play -- %command%", exe.display());
+            ui.label(&cmd);
+            if ui.button("Copy launch command").clicked() {
+                ui.ctx().copy_text(cmd);
+            }
+        }
         #[cfg(target_os = "macos")]
         self.overlay(ui);
         ui.add_space(12.);

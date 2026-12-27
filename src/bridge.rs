@@ -19,6 +19,7 @@ fn response(line: &str) -> Result<String> {
     let _revision = fields.next().context("missing revision")?.parse::<u64>()?;
     let kind = match fields.next() {
         Some("door") => Kind::Door,
+        Some("shop") => Kind::Shop,
         Some("hammer") => Kind::Hammer,
         Some("boon") => Kind::Boon,
         Some("pom") => Kind::Pom,
@@ -39,12 +40,30 @@ fn response(line: &str) -> Result<String> {
     let p = matches.next().context("no matching aspect")?;
     ensure!(matches.next().is_none(), "ambiguous aspect");
     let mut options = Vec::new();
+    let mut prices = Vec::new();
+    let mut gold = None;
+    let mut reroll = None;
     for row in fields {
         let values: Vec<_> = row.split(',').collect();
+        match values.as_slice() {
+            ["gold", n] if kind == Kind::Shop && gold.is_none() => {
+                gold = Some(n.parse()?);
+                continue;
+            }
+            ["roll", n, c] if kind == Kind::Boon && reroll.is_none() => {
+                reroll = Some((n.parse()?, c.parse()?));
+                continue;
+            }
+            _ => (),
+        }
+        let count = if kind == Kind::Shop { 5 } else { 4 };
         ensure!(
-            values.len() == 4 && matches!(values[3], "0" | "1"),
+            values.len() == count && matches!(values[3], "0" | "1"),
             "bad offer"
         );
+        if kind == Kind::Shop {
+            prices.push(values[4].parse()?);
+        }
         options.push(Offer {
             id: values[0].into(),
             rarity: values[1].into(),
@@ -58,14 +77,21 @@ fn response(line: &str) -> Result<String> {
         plan: p.key.into(),
         kind,
         health,
+        gold,
+        prices,
         origination,
         held,
         options,
         ..Default::default()
     };
-    let book = crate::builds::Book::load().unwrap_or_default();
-    crate::builds::run(p, book.selected(), |p| {
+    let picked = crate::peers::overlay();
+    crate::builds::run(p, picked.as_ref(), |p| {
         let Some(a) = d.rank_for(p)? else {
+            if let Some((rolls, cost)) = reroll
+                && let Some(s) = d.reroll(p, rolls, cost)
+            {
+                return Ok(format!("{}   /   Reroll\n{s}", p.name));
+            }
             return Ok(String::new());
         };
         Ok(format!("{}   /   {}\n{}", p.name, a.title, a.reason))
