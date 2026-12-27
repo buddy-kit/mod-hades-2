@@ -12,6 +12,16 @@ pub fn data() -> Result<PathBuf> {
         .data_local_dir()
         .into())
 }
+pub fn art_cache() -> Result<PathBuf> {
+    let dir = match std::env::var_os("HADES2_BUDDY_HOME") {
+        Some(p) => PathBuf::from(p).join("cache"),
+        None => ProjectDirs::from("io", "Buddy", "Hades2")
+            .context("missing user cache directory")?
+            .cache_dir()
+            .to_owned(),
+    };
+    Ok(dir.join("boons-v1.bin"))
+}
 fn libraries(steam: &Path) -> Vec<PathBuf> {
     let mut libs = vec![steam.to_owned()];
     if let Ok(vdf) = std::fs::read_to_string(steam.join("steamapps/libraryfolders.vdf")) {

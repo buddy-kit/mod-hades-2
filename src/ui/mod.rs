@@ -55,11 +55,10 @@ impl App {
         let paint = ctx.clone();
         std::thread::spawn(move || {
             use crate::icons::*;
-            if let Some(root) = crate::paths::content()
-                && let Ok(catalog) = catalog(&root)
-            {
-                let entries = CATALOG.get_or_init(|| catalog);
-                let _ = IMAGES.set(load(&root, entries).unwrap_or_default());
+            if let Ok((catalog, images, source)) = cache::resolve() {
+                let _ = CATALOG.set(catalog);
+                let _ = cache::SOURCE.set(source);
+                let _ = IMAGES.set(images);
             } else {
                 let _ = IMAGES.set(Default::default());
             }
@@ -443,8 +442,12 @@ impl App {
         );
         ui.label(&self.status);
         ui.label(match crate::icons::IMAGES.get() {
-            Some(map) if !map.is_empty() => format!("{} icons from your local game", map.len()),
-            Some(_) => "Using symbols · no readable local icon pack".into(),
+            Some(map) if !map.is_empty() => format!(
+                "{} icons from {}",
+                map.len(),
+                crate::icons::cache::SOURCE.get().unwrap_or(&"game files")
+            ),
+            Some(_) => "Using symbols · no readable game or private icon cache".into(),
             None => "Reading game artwork…".into(),
         });
         for d in crate::paths::directories() {

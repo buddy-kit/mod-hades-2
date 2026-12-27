@@ -25,11 +25,7 @@ fn main() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     match args.first().and_then(|a| a.to_str()) {
         Some("--import") => {
-            if let Some(root) = paths::content()
-                && let Ok(c) = icons::catalog(&root)
-            {
-                let _ = icons::CATALOG.set(c);
-            }
+            icons::cache::init_catalog();
             let mut book = builds::Book::load()?;
             let b = builds::import(
                 args.get(1)
@@ -57,11 +53,7 @@ fn main() -> Result<()> {
             anyhow::ensure!(status.success(), "game exited with {status}");
         }
         Some("--bridge") => {
-            if let Some(root) = paths::content()
-                && let Ok(c) = icons::catalog(&root)
-            {
-                let _ = icons::CATALOG.set(c);
-            }
+            icons::cache::init_catalog();
             let _recorder = (!args.iter().any(|a| a == "--once")).then(peers::background);
             bridge::serve(&args[1..])?
         }
@@ -70,12 +62,14 @@ fn main() -> Result<()> {
             "{}",
             serde_json::json!({"id":"hades2","version":env!("CARGO_PKG_VERSION"),"api":buddy_plugin_api::PROTOCOL})
         ),
+        Some("--cache-art") => icons::cache::install(None)?,
+        Some("--import-art") => {
+            icons::cache::install(Some(args.get(1).context("pass the cache file")?.as_ref()))?
+        }
         Some("--check-art") => {
-            let root = paths::content().context("missing game content")?;
-            let traits = icons::catalog(&root)?;
-            let art = icons::load(&root, &traits)?;
+            let (traits, art, source) = icons::cache::resolve()?;
             println!(
-                "{} traits · {} icons · Heaven Strike {:?}",
+                "{source} · {} traits · {} icons · Heaven Strike {:?}",
                 traits.len(),
                 art.len(),
                 art.get("ZeusWeaponBoon").map(|img| img.size)
