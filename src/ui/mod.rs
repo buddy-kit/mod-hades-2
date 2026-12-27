@@ -1,5 +1,6 @@
 mod art;
 mod connections;
+mod editor;
 mod history;
 mod planner;
 #[cfg(target_os = "macos")]
@@ -19,12 +20,14 @@ use std::time::Duration;
 enum Tab {
     #[default]
     Builds,
+    Editor,
     History,
     Settings,
 }
 type Update = Result<(u32, Profile), String>;
 #[derive(Default)]
 struct App {
+    editor: editor::Editor,
     connections: connections::Connections,
     #[cfg(target_os = "macos")]
     vision: vision::Vision,
@@ -88,11 +91,18 @@ impl App {
             }
         });
         let mut s = Self {
+            editor: editor::Editor::load(),
             rx: Some(rx),
             status: "Looking for a checkpoint…".into(),
             ..Default::default()
         };
-        s.select(0);
+        s.select(
+            s.editor
+                .book
+                .selected()
+                .and_then(|b| b.index())
+                .unwrap_or(0),
+        );
         s
     }
     fn select(&mut self, i: usize) {
@@ -137,6 +147,7 @@ impl App {
             if ctx.input(|i| i.key_pressed(Key::Tab)) {
                 self.tab = match self.tab {
                     Tab::Builds => Tab::History,
+                    Tab::Editor => Tab::Builds,
                     Tab::History => Tab::Settings,
                     Tab::Settings => Tab::Builds,
                 };
@@ -147,9 +158,7 @@ impl App {
             });
             if delta != 0 {
                 match self.tab {
-                    Tab::Builds => {
-                        self.select(self.plan.saturating_add_signed(delta).min(PLANS.len() - 1))
-                    }
+                    Tab::Builds => self.move_plan(delta),
                     Tab::History => {
                         let len = self.nights().count();
                         self.night = self
@@ -158,7 +167,7 @@ impl App {
                             .min(len.saturating_sub(1));
                         self.screen = 0
                     }
-                    Tab::Settings => (),
+                    Tab::Settings | Tab::Editor => (),
                 }
                 self.scroll = true;
             }
@@ -179,6 +188,9 @@ impl App {
                         ui.add_space(16.);
                     }
                     ui.selectable_value(&mut self.tab, Tab::Builds, "Builds");
+                    if self.tab == Tab::Editor {
+                        ui.label(RichText::new("Editor").color(MINT));
+                    }
                     ui.selectable_value(&mut self.tab, Tab::History, "Chronicle");
                     ui.selectable_value(&mut self.tab, Tab::Settings, "Settings");
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -196,7 +208,7 @@ impl App {
                     });
                 });
             });
-        if self.tab != Tab::Settings && !small {
+        if matches!(self.tab, Tab::Builds | Tab::History) && !small {
             let width = (ctx.content_rect().width() * 0.247).clamp(198., 290.);
             SidePanel::left("shelf")
                 .exact_width(width)
@@ -217,17 +229,20 @@ impl App {
                     .inner_margin(if small { 10. } else { 18. }),
             )
             .show(ctx, |ui| {
-                if small && self.tab != Tab::Settings {
+                if small && matches!(self.tab, Tab::Builds | Tab::History) {
                     ui.horizontal(|ui| {
                         let len = if self.tab == Tab::History {
                             self.nights().count()
                         } else {
-                            PLANS.len()
+                            self.visible().len()
                         };
                         let i = if self.tab == Tab::History {
                             self.night
                         } else {
-                            self.plan
+                            self.visible()
+                                .iter()
+                                .position(|&i| i == self.current_row())
+                                .unwrap_or(0)
                         };
                         let mut next = i;
                         if ui.button("‹ Prev").clicked() {
@@ -241,7 +256,7 @@ impl App {
                                 self.night = next;
                                 self.screen = 0
                             } else {
-                                self.select(next)
+                                self.move_plan(next as isize - i as isize)
                             }
                         }
                         if len > 0 {
@@ -253,7 +268,16 @@ impl App {
                     .id_salt(("main", self.tab as u8, self.plan, self.night))
                     .auto_shrink([false, false])
                     .show(ui, |ui| match self.tab {
-                        Tab::Builds => self.planner(ui),
+                        Tab::Builds => {
+                            self.build_actions(ui);
+                            if small {
+                                ui.collapsing("Filter paths", |ui| self.filters(ui));
+                            }
+                            if !self.visible().is_empty() {
+                                self.planner(ui)
+                            }
+                        }
+                        Tab::Editor => self.studio(ui),
                         Tab::History => self.history(ui),
                         Tab::Settings => self.settings(ui),
                     });
@@ -264,14 +288,15 @@ impl App {
         let n = if history {
             self.nights().count()
         } else {
-            PLANS.len()
+            self.filters(ui);
+            self.editor.count()
         };
         ui.add_space(5.);
         ui.label(
             RichText::new(if history {
                 format!("{n} nights")
             } else {
-                format!("{n} build paths")
+                format!("{} build paths", self.visible().len())
             })
             .font(heading(20.))
             .color(GOLD),
@@ -304,11 +329,15 @@ impl App {
                         }
                         (title, desc, i == self.night)
                     } else {
-                        let Some(p) = PLANS.get(i) else { continue };
+                        if !self.editor.matches(i) {
+                            continue;
+                        }
+                        let (idx, b) = self.editor.entry(i);
+                        let p = &PLANS[idx];
                         (
-                            p.name.into(),
+                            b.map_or_else(|| p.name.to_owned(), |b| b.name.clone()),
                             format!("{} · {}", plans::weapon(p.weapon), plans::aspect(p.aspect)),
-                            i == self.plan,
+                            i == self.current_row(),
                         )
                     };
                     let (r, response) =
@@ -354,7 +383,7 @@ impl App {
                 self.night = i;
                 self.screen = 0
             } else {
-                self.select(i)
+                self.choose(i)
             }
         }
     }
