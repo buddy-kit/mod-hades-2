@@ -27,6 +27,29 @@ fn libraries(steam: &Path) -> Vec<PathBuf> {
     }
     libs
 }
+pub fn content() -> Option<PathBuf> {
+    if let Some(v) = std::env::var_os("HADES2_CONTENT") {
+        return Some(v.into());
+    }
+    let base = BaseDirs::new()?;
+    let home = base.home_dir();
+    [
+        base.data_dir().join("Steam"),
+        home.join(".steam/steam"),
+        home.join(".local/share/Steam"),
+        home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"),
+    ]
+    .iter()
+    .flat_map(|p| libraries(p))
+    .flat_map(|p| {
+        let game = p.join("steamapps/common/Hades II");
+        [
+            game.join("Content"),
+            game.join("Hades II.app/Contents/Resources/Content"),
+        ]
+    })
+    .find(|p| p.join("Packages/720p/GUI.pkg").is_file())
+}
 pub fn directories() -> Vec<PathBuf> {
     if let Some(p) = std::env::var_os("HADES2_SAVE_DIR") {
         return vec![p.into()];
