@@ -1,5 +1,5 @@
 use buddy_plugin_api::{General, PROTOCOL, Request, receive_settings, request};
-use egui::{RawInput, Rect, pos2, vec2};
+use egui::{Event, Key, RawInput, Rect, pos2, vec2};
 use std::process::{Command, Stdio};
 #[test]
 fn desktop_roundtrip() {
@@ -52,6 +52,55 @@ fn desktop_roundtrip() {
         assert!(!result.frame.meshes.is_empty());
         assert!(result.frame.meshes.iter().all(|(_, m)| m.is_valid()));
     }
+    // Browse every section, then change a shared preference only on confirm.
+    let mut press = |key| {
+        let events = [true, false]
+            .into_iter()
+            .map(|pressed| Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: Default::default(),
+            })
+            .collect();
+        let raw = RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(720., 412.))),
+            events,
+            ..Default::default()
+        };
+        request(
+            &mut input,
+            &Request::SettingsWindow {
+                protocol: PROTOCOL,
+                input: raw,
+                closing: false,
+                multiple: true,
+                general: General::default(),
+            },
+        )
+        .unwrap();
+        let (window, change) = receive_settings(&mut output).unwrap();
+        assert!(!window.open_games);
+        change
+    };
+    for key in [
+        Key::Tab,
+        Key::Tab,
+        Key::ArrowDown,
+        Key::PageDown,
+        Key::PageDown,
+        Key::PageDown,
+    ] {
+        assert_eq!(press(key), None);
+    }
+    assert_eq!(
+        press(Key::Enter),
+        Some(General {
+            prerelease: true,
+            scale_step: 0
+        })
+    );
     request(&mut input, &Request::Exit).unwrap();
     assert!(child.wait().unwrap().success());
     if icons.is_some() {

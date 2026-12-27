@@ -46,6 +46,8 @@ impl Settings {
         self.section = section;
         self.reveal = true;
         self.rows.clear();
+        self.accept = false;
+        self.delta = 0;
         self.direction = None;
     }
     pub fn cycle(&mut self, ctx: &Context, step: isize) {
@@ -104,6 +106,9 @@ impl Settings {
             }
         }
         let direction = self.direction.take();
+        if !blocked {
+            ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
+        }
         let pressed = |key| !blocked && ctx.input(|i| i.key_pressed(key));
         let dy =
             isize::from(pressed(Key::ArrowDown) || matches!(direction, Some(FocusDirection::Down)))
@@ -150,8 +155,10 @@ impl Settings {
     }
     fn row(&mut self, ui: &mut Ui, label: &str, value: &str, adjust: bool) -> isize {
         let id = ui.id().with(label);
-        let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), 46.), Sense::click());
-        let response = response.on_hover_cursor(CursorIcon::PointingHand);
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 46.), Sense::hover());
+        let response = ui
+            .interact(r, id, Sense::click())
+            .on_hover_cursor(CursorIcon::PointingHand);
         let selected = self.track(id, &response);
         let p = ui.painter_at(r);
         let color = if selected { MINT } else { IVORY };
@@ -314,7 +321,10 @@ impl Settings {
                 "Use the D-pad to move or adjust a value. The left stick points and the right stick scrolls. Use the controller keyboard to enter a pairing code.",
             );
         }
-        note(ui, "Use the Hades II tab for overlay and save settings.");
+        note(
+            ui,
+            "Page Up / Down changes sections. Arrows move or adjust. Enter selects.",
+        );
         ui.add_space(8.);
         line(ui);
         ui.vertical_centered(|ui| {
@@ -398,8 +408,8 @@ impl App {
         let bounds =
             Rect::from_center_size(area.center(), vec2(area.width().min(780.), area.height()));
         ui.scope_builder(UiBuilder::new().max_rect(bounds), |ui| {
-            self.settings.tabs(ui);
             self.settings.begin(ui.ctx());
+            self.settings.tabs(ui);
             let section = self.settings.section;
             ScrollArea::vertical()
                 .id_salt(("settings", section))

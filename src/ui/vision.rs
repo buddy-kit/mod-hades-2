@@ -66,10 +66,7 @@ impl Vision {
                 }
             }
         });
-        self.status = format!(
-            "Watching for Hades II · {} · {} marked boons and upgrades",
-            name, count
-        );
+        self.status = format!("{name}   ·   {count} marked");
         self.child = Some(child);
         Ok(())
     }
@@ -92,8 +89,13 @@ impl App {
         let build = self.editor.book.selected();
         let name = build.map_or(PLANS[self.plan].name, |b| &b.name);
         let running = vision.child.is_some();
+        let loadout = if running {
+            vision.status.clone()
+        } else {
+            format!("{}   ·   {} marked", name, self.held.len())
+        };
         ui.label(
-            RichText::new(format!("{}   ·   {} marked", name, self.held.len()))
+            RichText::new(loadout)
                 .font(super::bold(18.))
                 .color(super::IVORY),
         );
@@ -106,7 +108,7 @@ impl App {
         {
             vision.status = e.to_string();
         }
-        if !vision.status.is_empty() {
+        if vision.child.is_none() && !vision.status.is_empty() {
             ui.colored_label(super::GOLD, &vision.status);
         }
         super::settings::note(

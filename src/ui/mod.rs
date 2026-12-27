@@ -147,16 +147,20 @@ impl App {
     fn draw(&mut self, ctx: &Context) {
         self.tick();
         let scroll = std::mem::take(&mut self.scroll);
+        if !Popup::is_any_open(ctx) && ctx.input(|i| i.key_pressed(Key::Tab)) {
+            ctx.memory_mut(|m| {
+                m.stop_text_input();
+                m.move_focus(FocusDirection::None);
+            });
+            self.tab = match self.tab {
+                Tab::Builds => Tab::History,
+                Tab::Editor => Tab::Builds,
+                Tab::History => Tab::Settings,
+                Tab::Settings => Tab::Builds,
+            };
+            self.scroll = true;
+        }
         if !ctx.wants_keyboard_input() {
-            if ctx.input(|i| i.key_pressed(Key::Tab)) {
-                self.tab = match self.tab {
-                    Tab::Builds => Tab::History,
-                    Tab::Editor => Tab::Builds,
-                    Tab::History => Tab::Settings,
-                    Tab::Settings => Tab::Builds,
-                };
-                self.scroll = true
-            }
             let delta = ctx.input(|i| {
                 i.key_pressed(Key::ArrowDown) as isize - i.key_pressed(Key::ArrowUp) as isize
             });
@@ -216,7 +220,11 @@ impl App {
                                 &mut self.settings,
                             );
                         }
-                        if !small && !self.connections.remote() && ui.available_width() > 200. {
+                        if !small
+                            && self.tab != Tab::Settings
+                            && !self.connections.remote()
+                            && ui.available_width() > 200.
+                        {
                             ui.add(
                                 Label::new(RichText::new(&self.status).color(MUTED).size(14.))
                                     .truncate(),
