@@ -489,6 +489,21 @@ pub fn god(id: &str) -> Option<&'static str> {
 }
 pub fn label(id: &str) -> String {
     let name = match id {
+        "TrialUpgrade" => "Chaos",
+        "HermesUpgrade" => "Hermes",
+        "RoomMoneyDrop" => "Gold",
+        "HadesAndPersephoneKeepsake" => "Jeweled Pom",
+        "RarifyKeepsake" => "Calling Card",
+        "ReserveManaHitShieldBoon" => "Snow Queen",
+        "PlantHealthBoon" => "Plentiful Forage",
+        "TorchEnhancedAttackTrait" => "Inverted Blaze",
+        "MoneyMultiplierBoon" => "Quick Buck",
+        "HermesCastDiscountBoon" => "Winner’s Circle",
+        "ZeusManaBoltBoon" => "Power Surge",
+        "ManaCostume" => "Azure Dress",
+        "IncomeCostume" => "Gilded Dress",
+        "CastDamageCostume" => "Fuchsia Dress",
+        _ if id.starts_with("NPC_") => return id.split('_').nth(1).unwrap_or("Visitor").into(),
         "ApolloCastAreaBoon" => "Super Nova",
         "CastNovaBoon" => "Arctic Gale",
         "DoubleBoltBoon" => "Double Strike",
