@@ -1,0 +1,97 @@
+use super::*;
+fn decision(plan: &str, kind: Kind, held: &[&str], options: &[&str]) -> Decision {
+    Decision {
+        plan: plan.into(),
+        kind,
+        held: held.iter().map(|k| k.to_string()).collect(),
+        options: options.iter().map(|id| Offer::new(id)).collect(),
+        ..Default::default()
+    }
+}
+fn pick(d: &Decision) -> Option<usize> {
+    d.rank().unwrap().map(|v| v.index)
+}
+#[test]
+fn all_plans() {
+    for p in PLANS {
+        let mut d = decision(p.key, Kind::Boon, &[], &["Unknown", p.goals[0].1[0]]);
+        assert_eq!(pick(&d), Some(1), "{}", p.key);
+        d.options[1].blocked = true;
+        assert_eq!(pick(&d), None);
+        d.kind = Kind::Hammer;
+        d.options = vec![Offer::new(p.hammers[1]), Offer::new(p.hammers[0])];
+        assert_eq!(pick(&d), Some(1));
+        d.aspect = Some("mod".into());
+        assert_eq!(pick(&d), None);
+    }
+}
+#[test]
+fn doors() {
+    let mut d: Decision = serde_json::from_str(include_str!("../../tests/door.json")).unwrap();
+    assert_eq!(pick(&d), Some(1));
+    d.options[1].id = "MaxHealthDrop".into();
+    d.health = Some([20, 100]);
+    assert_eq!(pick(&d), Some(1));
+    d.health = Some([100, 100]);
+    assert_eq!(pick(&d), Some(0));
+    d.options[1].blocked = true;
+    assert_eq!(pick(&d), None);
+    d.options[1] = Offer::new("Hidden");
+    assert_eq!(pick(&d), None);
+    d.options[1] = Offer::new("StackUpgrade");
+    assert_eq!(pick(&d), None);
+}
+#[test]
+fn future_duo() {
+    let d = decision(
+        "storm",
+        Kind::Boon,
+        &["ApolloExCastBoon"],
+        &["ZeusManaBoon", "ZeusWeaponBoon"],
+    );
+    assert_eq!(pick(&d), Some(1));
+    assert!(d.rank().unwrap().unwrap().reason.contains("both"));
+}
+#[test]
+fn swaps() {
+    let mut d = decision(
+        "steam",
+        Kind::Boon,
+        &["PoseidonCastBoon"],
+        &["HestiaCastBoon", "HestiaSprintBoon"],
+    );
+    d.options[0].replaces = Some("PoseidonCastBoon".into());
+    assert_eq!(pick(&d), Some(1));
+    d.options.pop();
+    assert_eq!(pick(&d), None);
+}
+#[test]
+fn origination() {
+    let mut d = decision(
+        "pan",
+        Kind::Boon,
+        &["HestiaSpecialBoon"],
+        &["HestiaWeaponBoon", "ZeusWeaponBoon"],
+    );
+    d.origination = true;
+    assert_eq!(pick(&d), Some(1));
+    d.options[1].replaces = Some("HestiaSpecialBoon".into());
+    assert_eq!(pick(&d), None);
+}
+#[test]
+fn budget_and_levels() {
+    let mut d = decision(
+        "pan",
+        Kind::Shop,
+        &[],
+        &["HestiaSpecialBoon", "HeraManaBoon"],
+    );
+    assert!(d.rank().is_err());
+    d.prices = vec![150, 90];
+    d.gold = Some(100);
+    assert_eq!(pick(&d), Some(1));
+    d.kind = Kind::Pom;
+    assert_eq!(pick(&d), None);
+    d.held.push("HeraManaBoon".into());
+    assert_eq!(pick(&d), Some(1));
+}

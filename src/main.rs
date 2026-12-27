@@ -1,6 +1,8 @@
+mod advisor;
 mod collector;
 mod model;
 mod paths;
+mod plans;
 mod save;
 use anyhow::{Context, Result, bail};
 use std::{
@@ -31,6 +33,28 @@ fn main() -> Result<()> {
             } else {
                 writeln!(out, "{}", collector::summary(&p))?
             }
+        }
+        Some("--plans") => {
+            for p in plans::PLANS {
+                println!(
+                    "{} · {} · {} / {}\n{}",
+                    p.key,
+                    p.name,
+                    plans::weapon(p.weapon),
+                    plans::aspect(p.aspect),
+                    p.play
+                )
+            }
+        }
+        Some("--advise") => {
+            use std::io::Read;
+            let reader: Box<dyn Read> = if let Some(path) = args.get(1) {
+                Box::new(std::fs::File::open(path)?)
+            } else {
+                Box::new(io::stdin())
+            };
+            let d: advisor::Decision = serde_json::from_reader(reader.take(256 * 1024))?;
+            serde_json::to_writer(io::stdout().lock(), &d.rank()?)?
         }
         Some("--watch") => {
             let mut watch = collector::Watch::default();

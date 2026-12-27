@@ -458,3 +458,17 @@ pub fn label(id: &str) -> String {
     };
     name.into()
 }
+pub fn goal_slot(id: &str) -> Option<&'static str> {
+    let g = god(id)?;
+    if g == "Hermes" {
+        return None;
+    }
+    match id.strip_prefix(g)? {
+        "WeaponBoon" => Some("Weapon"),
+        "SpecialBoon" => Some("Special"),
+        "CastBoon" => Some("Cast"),
+        "SprintBoon" => Some("Sprint"),
+        "ManaBoon" => Some("Mana"),
+        _ => None,
+    }
+}
