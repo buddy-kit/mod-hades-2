@@ -12,6 +12,12 @@ With Buddy 0.2.0 installed, unpack the matching local test archive and run `sh i
 
 The game can run on the same Mac or SteamOS machine. Checkpoints refresh while the plugin is open. They do not prove which menu or exits are currently visible. Door comparisons are manual. No game inputs are sent.
 
+## Experimental Mac overlay
+
+On macOS 14 or newer, select a plan in Builds, mark any held boons, then use **Settings → Start overlay**. The first manual start asks macOS for Screen Recording access. If macOS requires a restart, reopen Buddy after granting access. Use **Stop overlay** to end capture.
+
+The helper looks only for the foreground native Hades II window. It passes local text observations to Rust and keeps no images. It requires an English boon or Hammer heading and at least two recognized titles on consecutive observations. It uses the loadout at startup. Restart it after editing the plan. This preview can miss text and cannot reliably detect disabled choices. It does not read door icons. The offline fixture exercises Vision without capturing a screen.
+
 ## Development
 
 Check out [Buddy v0.2.0](https://github.com/buddy-kit/buddy/releases/tag/v0.2.0) in a sibling folder named `Buddy`. Use stable Rust and Python 3 for packaging.
