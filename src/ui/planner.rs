@@ -264,29 +264,10 @@ impl App {
                         ui.horizontal_wrapped(|ui| {
                             for id in ids {
                                 let selected = has(&self.held, id);
-                                let tint = match god(id) {
-                                    Some("Apollo" | "Hermes") => GOLD,
-                                    Some("Zeus") => Color32::from_rgb(183, 218, 255),
-                                    Some("Hera") => LILAC,
-                                    Some("Hestia" | "Ares") => Color32::from_rgb(255, 154, 132),
-                                    Some("Demeter" | "Poseidon") => {
-                                        Color32::from_rgb(133, 222, 239)
-                                    }
-                                    Some("Aphrodite") => Color32::from_rgb(255, 157, 209),
-                                    _ => IVORY,
-                                };
-                                let text = RichText::new(label(id))
-                                    .color(if selected { INK } else { tint })
-                                    .font(bold(14.));
-                                if ui
-                                    .add(
-                                        Button::new(text)
-                                            .fill(if selected { MINT } else { INK })
-                                            .corner_radius(3.),
-                                    )
-                                    .on_hover_text(god(id).unwrap_or("Daedalus Hammer"))
-                                    .clicked()
-                                {
+                                let w = (ui.available_width() + ui.cursor().min.x
+                                    - ui.min_rect().left())
+                                .min(184.);
+                                if card(ui, id, "", selected, w).clicked() {
                                     if selected {
                                         self.held.retain(|k| k != id)
                                     } else {
