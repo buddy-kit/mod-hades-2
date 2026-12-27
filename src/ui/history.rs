@@ -8,6 +8,9 @@ use egui::*;
 impl App {
     pub(super) fn history(&mut self, ui: &mut Ui) {
         let from = self.connections.source(ui, &mut self.screen);
+        if from.is_none() && self.connections.recording_selected() {
+            return;
+        }
         let Some(n) = from.or_else(|| self.nights().nth(self.night).cloned()) else {
             ui.label(RichText::new("Chronicle").font(heading(27.)).color(GOLD));
             ui.label(&self.status);

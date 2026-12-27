@@ -266,7 +266,7 @@ impl App {
             self.tab = tabs[(i as isize + page).rem_euclid(3) as usize];
         }
         let step = std::mem::take(&mut pad.step);
-        if step != 0 {
+        if step != 0 && !(self.tab == Tab::History && self.connections.remote()) {
             match self.tab {
                 Tab::Builds => self.move_plan(step),
                 Tab::History => {
