@@ -14,7 +14,7 @@ fn choices(p: &Plan, kind: Kind) -> Vec<String> {
         }
     };
     match kind {
-        Kind::Door => {
+        Kind::Door | Kind::Shop => {
             for goal in p.goals {
                 for id in goal.1 {
                     if let Some(g) = god(id) {
@@ -57,7 +57,7 @@ impl App {
         let ids = choices(&PLANS[self.plan], kind);
         self.choice = [
             ids[0].clone(),
-            if kind == Kind::Door {
+            if kind == Kind::Door || kind == Kind::Shop {
                 "StackUpgrade".into()
             } else {
                 ids[1].clone()
@@ -149,16 +149,49 @@ impl App {
                 (Kind::Door, "Doors"),
                 (Kind::Boon, "Boons"),
                 (Kind::Hammer, "Hammers"),
+                (Kind::Pom, "Poms"),
+                (Kind::Shop, "Shop"),
             ] {
                 if ui.selectable_label(k == self.kind, name).clicked() {
                     self.set_kind(k);
                 }
             }
-            if self.kind == Kind::Door {
+            if matches!(self.kind, Kind::Door | Kind::Shop) {
                 ui.checkbox(&mut self.low, "Low health");
             }
+            if self.kind == Kind::Boon {
+                ui.checkbox(&mut self.origination, "Origination");
+            }
         });
-        let ids = choices(plan, self.kind);
+        let mut ids = choices(plan, self.kind);
+        if self.kind == Kind::Pom {
+            ids.retain(|id| has(&self.held, id));
+            if ids.len() < 2 {
+                ui.label(
+                    "Mark at least two boons in the build path to compare their Pom priority.",
+                );
+                return;
+            }
+            for i in 0..2 {
+                if !ids.contains(&self.choice[i]) {
+                    self.choice[i] = ids
+                        .iter()
+                        .find(|id| **id != self.choice[1 - i])
+                        .unwrap()
+                        .clone();
+                }
+            }
+        }
+        if self.kind == Kind::Shop {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Gold");
+                ui.add(DragValue::new(&mut self.budget).range(0..=99999));
+                for (i, cost) in self.costs.iter_mut().enumerate() {
+                    ui.label(if i == 0 { "Left price" } else { "Right price" });
+                    ui.add(DragValue::new(cost).range(0..=99999));
+                }
+            });
+        }
         ui.horizontal_top(|ui| {
             let width = (ui.available_width() - 24.) / 2.;
             for (i, option) in self.choice.iter_mut().enumerate() {
@@ -178,6 +211,9 @@ impl App {
             held: self.held.clone(),
             options: self.choice.iter().map(|k| Offer::new(k)).collect(),
             health: self.low.then_some([20, 100]),
+            gold: Some(self.budget),
+            prices: self.costs.to_vec(),
+            origination: self.origination || has(&self.held, "EffectVulnerabilityMetaUpgrade"),
             ..Default::default()
         };
         Frame::new()

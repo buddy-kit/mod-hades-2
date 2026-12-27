@@ -116,7 +116,10 @@ impl Decision {
         let mut scored: Vec<_> = available
             .iter()
             .filter_map(|&(i, o)| {
-                let (points, reason) = if self.kind == Kind::Door {
+                let (points, reason) = if self.kind == Kind::Door
+                    || (self.kind == Kind::Shop
+                        && (o.id.ends_with("Upgrade") || o.id.ends_with("Drop")))
+                {
                     self.door(p, &o.id)?
                 } else {
                     self.boon(p, o)?

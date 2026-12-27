@@ -119,3 +119,19 @@ fn every_aspect_has_a_distinct_plan_and_two_hammers() {
     assert_eq!(weapons.len(), 6);
     assert!(weapons.values().all(|n| *n == 4));
 }
+#[test]
+fn shop_only_ranks_affordable_visible_rewards() {
+    let mut d = decision(
+        "storm",
+        Kind::Shop,
+        &["ApolloExCastBoon"],
+        &["ZeusUpgrade", "StackUpgrade"],
+    );
+    d.prices = vec![150, 100];
+    d.gold = Some(120);
+    assert_eq!(pick(&d), Some(1));
+    d.gold = Some(170);
+    assert_eq!(pick(&d), Some(0));
+    d.gold = Some(25);
+    assert_eq!(pick(&d), None);
+}

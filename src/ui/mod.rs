@@ -34,6 +34,10 @@ struct App {
     kind: Kind,
     choice: [String; 2],
     low: bool,
+    budget: u32,
+    costs: [u32; 2],
+    origination: bool,
+    slot: Option<u32>,
     profile: Profile,
     status: String,
     rx: Option<Receiver<Update>>,
@@ -80,6 +84,9 @@ impl App {
         self.plan = i;
         self.held.clear();
         self.low = false;
+        self.budget = 200;
+        self.costs = [150, 125];
+        self.origination = false;
         self.set_kind(Kind::Door)
     }
     fn nights(&self) -> impl Iterator<Item = &Night> {
@@ -93,8 +100,16 @@ impl App {
                     self.status = format!("Profile {slot}  ·  Revision {}", p.revision);
                     self.profile = p;
                     let found = self.nights().position(|n| Some(n.number) == was);
-                    self.night = found.unwrap_or(0);
-                    self.screen = 0;
+                    if self.slot != Some(slot)
+                        || found.is_none()
+                        || self.night == 0 && found != Some(0)
+                    {
+                        self.night = 0;
+                        self.screen = 0;
+                    } else {
+                        self.night = found.unwrap_or_default()
+                    }
+                    self.slot = Some(slot);
                 }
                 Err(e) => self.status = e,
             }
@@ -102,6 +117,7 @@ impl App {
     }
     fn draw(&mut self, ctx: &Context) {
         self.tick();
+        let scroll = std::mem::take(&mut self.scroll);
         if !ctx.wants_keyboard_input() {
             if ctx.input(|i| i.key_pressed(Key::Tab)) {
                 self.tab = match self.tab {
@@ -176,7 +192,7 @@ impl App {
                         .inner_margin(10.),
                 )
                 .show(ctx, |ui| {
-                    self.shelf(ui);
+                    self.shelf(ui, scroll);
                 });
         }
         CentralPanel::default()
@@ -227,9 +243,8 @@ impl App {
                         Tab::Settings => self.settings(ui),
                     });
             });
-        self.scroll = false;
     }
-    fn shelf(&mut self, ui: &mut Ui) {
+    fn shelf(&mut self, ui: &mut Ui, scroll: bool) {
         let history = self.tab == Tab::History;
         let n = if history {
             self.nights().count()
@@ -286,7 +301,7 @@ impl App {
                     if response.clicked() {
                         next = Some(i)
                     }
-                    if self.scroll && active {
+                    if (scroll || self.scroll) && active {
                         response.scroll_to_me(Some(Align::Center))
                     }
                     if ui.is_rect_visible(r) {

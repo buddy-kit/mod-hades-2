@@ -38,9 +38,20 @@ impl App {
                 format!("Fear  {}", n.fear.map_or("—".into(), |v| v.to_string())),
                 format!("{} choices", n.screens.len()),
             ] {
-                Frame::new().fill(PANEL).inner_margin(8.).show(ui, |ui| {
-                    ui.label(detail);
-                });
+                ui.add(
+                    Button::new(detail)
+                        .fill(PANEL)
+                        .wrap_mode(TextWrapMode::Extend)
+                        .sense(Sense::hover()),
+                );
+            }
+            if let Some(i) = PLANS.iter().position(|p| p.aspect == n.aspect)
+                && ui.button("Plan from night").clicked()
+            {
+                self.select(i);
+                self.held = n.traits.clone();
+                self.tab = super::Tab::Builds;
+                self.scroll = true;
             }
         });
         line(ui);
