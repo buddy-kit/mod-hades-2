@@ -84,8 +84,8 @@ fn response(line: &str) -> Result<String> {
         options,
         ..Default::default()
     };
-    let book = crate::builds::Book::load().unwrap_or_default();
-    crate::builds::run(p, book.selected(), |p| {
+    let picked = crate::peers::overlay();
+    crate::builds::run(p, picked.as_ref(), |p| {
         let Some(a) = d.rank_for(p)? else {
             if let Some((rolls, cost)) = reroll
                 && let Some(s) = d.reroll(p, rolls, cost)

@@ -56,7 +56,8 @@ impl Vision {
                 let Ok(lines) = serde_json::from_str::<Vec<String>>(&line) else {
                     break;
                 };
-                let advice = reader.custom(&lines, key, &held, custom.as_ref());
+                let remote = crate::peers::incoming().filter(|b| b.aspect == PLANS[plan].aspect);
+                let advice = reader.custom(&lines, key, &held, remote.as_ref().or(custom.as_ref()));
                 if serde_json::to_writer(&mut sink, &advice).is_err()
                     || sink.write_all(b"\n").is_err()
                     || sink.flush().is_err()

@@ -20,8 +20,8 @@ const W: u16 = 346;
 const H: u16 = 88;
 fn targets(n: &Night) -> Option<[String; 3]> {
     let plan = PLANS.iter().find(|p| p.aspect == n.aspect)?;
-    let book = builds::Book::load().unwrap_or_default();
-    builds::run(plan, book.selected(), |p| {
+    let picked = crate::peers::overlay();
+    builds::run(plan, picked.as_ref(), |p| {
         let goals: Vec<_> = p
             .goals
             .iter()
