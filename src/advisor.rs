@@ -1,0 +1,286 @@
+use crate::{
+    model::Offer,
+    plans::{PLANS, Plan, goal_slot, god, label},
+};
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    #[default]
+    Boon,
+    Door,
+    Hammer,
+    Pom,
+    Shop,
+}
+#[derive(Clone, Default, Debug, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Decision {
+    pub plan: String,
+    pub kind: Kind,
+    pub held: Vec<String>,
+    pub options: Vec<Offer>,
+    pub health: Option<[u32; 2]>,
+    pub gold: Option<u32>,
+    pub prices: Vec<u32>,
+    pub origination: bool,
+    pub aspect: Option<String>,
+}
+#[derive(Clone, Debug, Serialize)]
+pub struct Advice {
+    pub index: usize,
+    pub title: String,
+    pub reason: String,
+}
+pub fn has(held: &[String], id: &str) -> bool {
+    held.iter().any(|k| k == id)
+}
+pub fn satisfied(held: &[String], ids: &[&str]) -> bool {
+    ids.iter().any(|k| has(held, k))
+}
+pub fn apply(held: &mut Vec<String>, offer: &Offer) {
+    if let Some(old) = &offer.replaces {
+        held.retain(|k| k != old)
+    }
+    if let Some(slot) = goal_slot(&offer.id) {
+        held.retain(|k| goal_slot(k) != Some(slot))
+    }
+    if !has(held, &offer.id) {
+        held.push(offer.id.clone())
+    }
+}
+fn curses(held: &[String]) -> usize {
+    held.iter()
+        .filter_map(|k| {
+            let g = god(k)?;
+            let slot = goal_slot(k)?;
+            matches!(
+                (g, slot),
+                ("Zeus", "Weapon" | "Special" | "Sprint")
+                    | ("Hera", "Weapon" | "Special" | "Sprint")
+                    | ("Demeter", "Weapon" | "Special" | "Cast" | "Sprint")
+                    | ("Hestia", "Weapon" | "Special" | "Cast")
+                    | ("Apollo", "Cast" | "Sprint")
+                    | ("Poseidon", "Cast")
+                    | ("Aphrodite", "Cast" | "Sprint" | "Mana")
+            )
+            .then_some(g)
+        })
+        .collect::<BTreeSet<_>>()
+        .len()
+}
+impl Decision {
+    pub fn selected(&self) -> Result<&'static Plan> {
+        PLANS
+            .iter()
+            .find(|p| p.key == self.plan)
+            .context("unknown build")
+    }
+    pub fn rank(&self) -> Result<Option<Advice>> {
+        let p = self.selected()?;
+        ensure!(
+            self.options.len() <= 32 && self.held.len() <= 512,
+            "decision too large"
+        );
+        if self.aspect.as_deref().is_some_and(|s| s != p.aspect) {
+            return Ok(None);
+        }
+        if self.kind == Kind::Shop {
+            ensure!(
+                self.prices.len() == self.options.len(),
+                "provide a price for every item"
+            )
+        }
+        let available: Vec<_> = self
+            .options
+            .iter()
+            .enumerate()
+            .filter(|(i, o)| {
+                !o.blocked
+                    && !o.id.is_empty()
+                    && (self.kind != Kind::Shop || self.gold.is_some_and(|g| self.prices[*i] <= g))
+            })
+            .collect();
+        if available.is_empty()
+            || (self.kind == Kind::Door
+                && (available.len() < 2
+                    || available
+                        .iter()
+                        .any(|(_, o)| matches!(o.id.as_str(), "Hidden" | "Unknown"))))
+        {
+            return Ok(None);
+        }
+        let mut scored: Vec<_> = available
+            .iter()
+            .filter_map(|&(i, o)| {
+                let (points, reason) = if self.kind == Kind::Door {
+                    self.door(p, &o.id)?
+                } else {
+                    self.boon(p, o)?
+                };
+                let cost = if self.kind == Kind::Shop {
+                    self.prices[i]
+                } else {
+                    0
+                };
+                Some((points, std::cmp::Reverse(cost), i, reason))
+            })
+            .collect();
+        scored.sort_by_key(|x| (x.0, x.1));
+        let Some((score, price, index, mut reason)) = scored.pop() else {
+            return Ok(None);
+        };
+        if score <= 0 || scored.last().is_some_and(|v| (v.0, v.1) == (score, price)) {
+            return Ok(None);
+        }
+        if self.kind == Kind::Shop {
+            reason.push_str(&format!(" · {} gold left", self.gold.unwrap() - price.0))
+        }
+        Ok(Some(Advice {
+            index,
+            title: label(&self.options[index].id),
+            reason,
+        }))
+    }
+    fn door(&self, p: &Plan, id: &str) -> Option<(i32, String)> {
+        let held = &self.held;
+        if id.starts_with("MaxHealthDrop") {
+            let low = self
+                .health
+                .is_some_and(|[cur, max]| max > 0 && u64::from(cur) * 3 <= u64::from(max));
+            return Some(if low {
+                (
+                    145,
+                    "Health is below a third. Increase your safety margin.".into(),
+                )
+            } else {
+                (22, "Add a health buffer.".into())
+            });
+        }
+        if id == "WeaponUpgrade" && !satisfied(held, p.hammers) {
+            return Some((
+                89,
+                format!(
+                    "Look for {} or another matching Hammer.",
+                    label(p.hammers[0])
+                ),
+            ));
+        }
+        if id.starts_with("StackUpgrade") && satisfied(held, p.goals[0].1) {
+            return Some((
+                57,
+                format!(
+                    "Try to level {}.",
+                    label(p.goals[0].1.iter().find(|id| has(held, id))?)
+                ),
+            ));
+        }
+        let g = id.strip_suffix("Upgrade").unwrap_or(id);
+        if let Some((duo, a, b)) = p.duo
+            && !has(held, duo)
+            && (g == a || g == b)
+            && p.goals[..2].iter().all(|goal| satisfied(held, goal.1))
+        {
+            return Some((
+                116,
+                format!("Both requirements met. {} could appear.", p.name),
+            ));
+        }
+        for (i, goal) in p.goals.iter().enumerate() {
+            if !satisfied(held, goal.1)
+                && let Some(target) = goal.1.iter().find(|k| {
+                    god(k) == Some(g)
+                        && !held.iter().any(|h| {
+                            goal_slot(k).is_some()
+                                && goal_slot(k) == goal_slot(h)
+                                && p.goals.iter().any(|goal| goal.1.contains(&h.as_str()))
+                        })
+                })
+            {
+                return Some((
+                    105 - i as i32 * 11,
+                    format!("Look for {}. {}.", label(target), goal.0),
+                ));
+            }
+        }
+        None
+    }
+    fn boon(&self, p: &Plan, o: &Offer) -> Option<(i32, String)> {
+        let id = o.id.as_str();
+        let held = &self.held;
+        let held_goal = p.goals.iter().position(|g| g.1.contains(&id));
+        if self.kind == Kind::Pom {
+            return (has(held, id)).then_some(held_goal).flatten().map(|i| {
+                (
+                    90 - i as i32 * 12,
+                    format!("Level a core boon. {}.", p.goals[i].0),
+                )
+            });
+        }
+        if p.duo.is_some_and(|(duo, _, _)| duo == id) {
+            return Some((180, format!("Completes the {} combination.", p.name)));
+        }
+        if let Some(i) = p.hammers.iter().position(|k| *k == id) {
+            return Some((
+                120 - i as i32 * 8,
+                format!("A preferred Hammer for {}.", p.name),
+            ));
+        }
+        if self.kind == Kind::Hammer {
+            return None;
+        }
+        if self.kind == Kind::Shop && id.starts_with("MaxHealthDrop") {
+            return self.door(p, id);
+        }
+        let mut after = held.clone();
+        apply(&mut after, o);
+        let lost = p
+            .goals
+            .iter()
+            .any(|g| satisfied(held, g.1) && !satisfied(&after, g.1));
+        if lost {
+            return None;
+        }
+        let mut points = 0;
+        let mut reasons = vec![];
+        if let Some(i) = held_goal
+            && !satisfied(held, p.goals[i].1)
+        {
+            let priority = p.goals[i]
+                .1
+                .iter()
+                .position(|t| *t == id)
+                .unwrap_or_default();
+            points = 100 - i as i32 * 13 - priority as i32 * 3;
+            reasons.push(p.goals[i].0.to_string());
+            if p.duo.is_some() && i < 2 && p.goals[..2].iter().all(|g| satisfied(&after, g.1)) {
+                points += 23;
+                reasons.push(format!("Meets both {} requirements", p.name))
+            }
+        }
+        if self.origination && curses(held) == 1 && curses(&after) >= 2 {
+            points += 34;
+            reasons.push("Adds a second Olympian curse for Origination".into())
+        }
+        if points == 0 {
+            return None;
+        }
+        if let Some(old) = &o.replaces {
+            points -= 18;
+            reasons.push(format!("Replaces {}", label(old)))
+        }
+        points += match o.rarity.as_str() {
+            "Heroic" => 6,
+            "Epic" => 4,
+            "Rare" => 2,
+            _ => 0,
+        };
+        Some((points, reasons.join(". ") + "."))
+    }
+}
+
+#[cfg(test)]
+mod tests;
