@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Desktop + In-game — Use Caesar Dressing for headings and prefer a locally installed P22 Underground SC Heavy for body text and overlay advice. Both platforms work without the optional font.
 - Desktop — Browse General, Connections and Hades II separately in Settings. Use triggers to switch sections and the D-pad to move or adjust values. Each section remembers the selected row. Find Start overlay on Mac and Copy launch command on SteamOS under Hades II.
 
 ### Added

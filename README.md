@@ -64,4 +64,10 @@ Read the [telemetry notes](docs/telemetry.md), [advisor and validation notes](do
 
 The planner and Chronicle resolve icons from your own installed game. The Rust reader handles the [720p GUI package](https://sgg-modding.github.io/Hades2ModWiki/docs/creating-mods/texture-packages/custom-pkg-packages) directly, following the [deppth format reference](https://github.com/SGG-Modding/deppth). Run `--check-art` to check detection. For custom locations set `HADES2_CONTENT` to the Content directory. For a personal viewer without the game, run `--cache-art` on your gaming device. Privately copy the printed file to your viewer and run `--import-art /path/to/boons-v1.bin` there. Reopen Hades II in Buddy. The viewer prefers the installed game, then its private user cache, then letter symbols. Keep the cache private and refresh it after game updates. No game script is executed.
 
-Original geometric artwork. [Spectral SC](https://github.com/google/fonts/tree/main/ofl/spectralsc) and [Lato](https://github.com/google/fonts/tree/main/ofl/lato) are bundled under the SIL Open Font License. No Supergiant artwork or scripts are packaged.
+### Typography
+
+Buddy uses Caesar Dressing for headings, navigation and settings labels. For body text, values, controls and overlay advice it looks for **P22 Underground SC Heavy** installed by the user. Install a licensed standalone face through Font Book on macOS or Fontconfig on SteamOS and reopen Hades II in Buddy. For nonstandard names, set `HADES2_P22_FONT` to the absolute path of your licensed OTF or TTF when launching Buddy or the SteamOS wrapper. Each device loads its own font. The plugin never extracts the game's compiled fonts or syncs font files.
+
+Missing or unreadable faces fall back to Lato in the plugin and SteamOS HUD, and the system font in the Mac advice banner. The optional Lua observer uses its host's ImGui font. [P22 licenses](https://p22.com/licensing/) distinguish local use from software embedding. Keep commercial font files out of source control and packages.
+
+Original geometric artwork. [Caesar Dressing](https://github.com/google/fonts/tree/01a583718cbc0ab2e769902225195a95acb9bd50/ofl/caesardressing) and [Lato](https://github.com/google/fonts/tree/main/ofl/lato) are bundled under the SIL Open Font License. No Supergiant artwork or scripts are packaged.

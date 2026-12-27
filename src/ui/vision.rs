@@ -32,7 +32,12 @@ impl Vision {
     ) -> Result<()> {
         self.stop();
         let helper = std::env::current_exe()?.with_file_name("hades2-vision");
-        let mut child = Command::new(helper)
+        let mut command = Command::new(helper);
+        command.env_remove("HADES2_P22_FONT");
+        if let Some(font) = crate::fonts::body() {
+            command.env("HADES2_P22_FONT", &font.path);
+        }
+        let mut child = command
             .arg("--observe")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

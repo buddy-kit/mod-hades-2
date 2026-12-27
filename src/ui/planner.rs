@@ -241,7 +241,7 @@ impl App {
                 ui.set_min_width(ui.available_width());
                 if let Ok(Some(best)) = d.rank_for(plan) {
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new(best.title).color(MINT).font(bold(18.)));
+                        ui.label(RichText::new(best.title).color(MINT).font(heading(18.)));
                         ui.label(best.reason);
                     });
                 } else {
@@ -274,7 +274,7 @@ impl App {
                         ui.label(
                             RichText::new(why)
                                 .color(if got { MINT } else { IVORY })
-                                .font(bold(16.)),
+                                .font(heading(17.)),
                         );
                         ui.spacing_mut().item_spacing = vec2(6., 3.);
                         ui.spacing_mut().button_padding = vec2(9., 3.);

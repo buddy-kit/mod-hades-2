@@ -12,30 +12,17 @@ pub const JADE: Color32 = Color32::from_rgb(24, 62, 62);
 pub const LILAC: Color32 = Color32::from_rgb(194, 157, 251);
 
 pub fn heading(n: f32) -> FontId {
-    FontId::new(n, FontFamily::Name("Moon".into()))
+    FontId::new(n, FontFamily::Name("Caesar Dressing".into()))
 }
 pub fn bold(n: f32) -> FontId {
     FontId::new(n, FontFamily::Name("Strong".into()))
 }
-pub fn setup(ctx: &Context) {
+fn definitions(local: Option<&'static [u8]>) -> FontDefinitions {
     let mut f = FontDefinitions::default();
     let body = FontFamily::Proportional;
     for (name, bytes, family) in [
-        (
-            "Lato",
-            include_bytes!("../../assets/lato/Lato-Regular.ttf").as_slice(),
-            body.clone(),
-        ),
-        (
-            "Moon",
-            include_bytes!("../../assets/spectral/SpectralSC-Medium.ttf").as_slice(),
-            heading(15.).family,
-        ),
-        (
-            "Strong",
-            include_bytes!("../../assets/lato/Lato-Bold.ttf").as_slice(),
-            bold(15.).family,
-        ),
+        ("Lato", crate::fonts::REGULAR, body.clone()),
+        ("Strong", crate::fonts::BOLD, bold(15.).family),
     ] {
         f.font_data
             .insert(name.into(), FontData::from_static(bytes).into());
@@ -43,7 +30,27 @@ pub fn setup(ctx: &Context) {
         stack.insert(0, name.into());
         f.families.insert(family, stack);
     }
-    ctx.set_fonts(f);
+    if let Some(bytes) = local {
+        let name = "P22 Underground SC Heavy";
+        f.font_data
+            .insert(name.into(), FontData::from_static(bytes).into());
+        for stack in f.families.values_mut() {
+            stack.insert(0, name.into());
+        }
+    }
+    let mut stack = f.families[&body].clone();
+    stack.insert(0, "Caesar Dressing".into());
+    f.font_data.insert(
+        "Caesar Dressing".into(),
+        FontData::from_static(crate::fonts::DISPLAY).into(),
+    );
+    f.families.insert(heading(15.).family, stack);
+    f
+}
+pub fn setup(ctx: &Context) {
+    ctx.set_fonts(definitions(
+        crate::fonts::body().map(|font| font.bytes.as_slice()),
+    ));
     ctx.style_mut(|s| {
         s.visuals = Visuals::dark();
         s.visuals.override_text_color = Some(IVORY);
@@ -61,9 +68,30 @@ pub fn setup(ctx: &Context) {
         s.spacing.button_padding = vec2(10., 6.);
         s.text_styles
             .insert(TextStyle::Body, FontId::proportional(16.));
+        s.text_styles.insert(TextStyle::Heading, heading(23.));
         s.text_styles.insert(TextStyle::Button, bold(15.));
     });
 }
+#[test]
+fn body_face_never_displaces_headings_or_removes_fallbacks() {
+    let base = definitions(None);
+    let custom = definitions(Some(crate::fonts::BOLD));
+    for family in [
+        FontFamily::Proportional,
+        FontFamily::Monospace,
+        bold(16.).family,
+    ] {
+        let stack = &custom.families[&family];
+        assert_eq!(stack[0], "P22 Underground SC Heavy");
+        assert_eq!(stack[1..], base.families[&family]);
+    }
+    for f in [base, custom] {
+        let stack = &f.families[&heading(19.).family];
+        assert_eq!(stack[0], "Caesar Dressing");
+        assert_eq!(stack[1..], f.families[&FontFamily::Proportional]);
+    }
+}
+
 fn star(p: &Painter, c: Pos2, r: f32, col: Color32) {
     for (a, b) in [(0.23, 1.), (0.82, 0.22)] {
         p.add(Shape::convex_polygon(
@@ -192,7 +220,7 @@ pub fn icon(ui: &Ui, id: &str, r: Rect, tint: Color32) {
                 .chars()
                 .next()
                 .unwrap_or('?'),
-            bold(r.height() * 0.39),
+            heading(r.height() * 0.39),
             tint,
         );
     }
