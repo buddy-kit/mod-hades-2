@@ -8,6 +8,7 @@
   "description": "Unofficial Hades II build planner, advisor and night history.",
   "author": "Buddy Kit contributors",
   "homepage": "https://github.com/buddy-kit/mod-hades-2",
+  "game_processes": ["Hades2.exe", "Hades II"],
   "entrypoints": {
     "x86_64-unknown-linux-gnu": "hades2-buddy",
     "aarch64-apple-darwin": "hades2-buddy",

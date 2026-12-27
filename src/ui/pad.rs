@@ -270,6 +270,7 @@ impl App {
             match self.tab {
                 Tab::Builds => self.move_plan(step),
                 Tab::History => {
+                    self.connections.local();
                     self.night = self
                         .night
                         .saturating_add_signed(step)

@@ -74,7 +74,7 @@ def main():
         shutil.copytree(ROOT / "observer", dest / "observer", dirs_exist_ok=True)
     if args.test_package:
         shutil.copy2(ROOT / "scripts/install-test.sh", dest)
-        manifest = {k: meta[k] for k in ("id", "name", "api", "version", "description", "author", "homepage")}
+        manifest = {k: meta[k] for k in ("id", "name", "api", "version", "description", "author", "homepage", "game_processes")}
         manifest.update(target=target, entrypoint=executable)
         (dest / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 

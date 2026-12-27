@@ -40,3 +40,28 @@ fn desktop_roundtrip() {
     request(&mut input, &Request::Exit).unwrap();
     assert!(child.wait().unwrap().success());
 }
+
+#[test]
+fn import_is_scoped_and_failed_update_preserves_library() {
+    let home = tempfile::tempdir().unwrap();
+    let exe = std::env::var_os("HADES2_TEST_BINARY")
+        .unwrap_or_else(|| env!("CARGO_BIN_EXE_hades2-buddy").into());
+    let run = |s: &str| {
+        Command::new(&exe)
+            .args(["--import", s])
+            .env("HADES2_BUDDY_HOME", home.path())
+            .env("HADES2_CONTENT", home.path())
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    assert!(run(
+        "https://brokenbuilds.gg/hades-ii/tools/boon-synergy-explorer?weapon=witch-staff&aspect=aspect-of-momus&boons=zeus-heaven-strike"
+    ));
+    let path = home.path().join("builds-v1.json");
+    let original = std::fs::read(&path).unwrap();
+    assert!(!run("http://invalid.local"));
+    assert_eq!(std::fs::read(path).unwrap(), original);
+    assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 1);
+}

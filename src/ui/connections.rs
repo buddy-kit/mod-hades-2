@@ -27,6 +27,12 @@ pub(super) struct Connections {
     cursor: Option<usize>,
 }
 impl Connections {
+    pub fn local(&mut self) {
+        self.active = None;
+        self.cursor = None;
+        self.stamp = None;
+        self.frames.clear();
+    }
     fn init(&mut self) {
         if self.peer.is_none() {
             match peers::replica() {
