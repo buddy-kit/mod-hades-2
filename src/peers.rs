@@ -1,3 +1,4 @@
+pub mod devices;
 use crate::{paths, recordings};
 use anyhow::{Result, bail};
 use buddy_net::{
@@ -89,7 +90,7 @@ pub fn store() -> Result<DeviceStore> {
         DeviceStore::current()
     }
 }
-fn name() -> String {
+pub fn name() -> String {
     store().map(|s| s.name()).unwrap_or_else(|_| "Buddy".into())
 }
 pub fn replica() -> Result<Replica> {
@@ -158,13 +159,22 @@ pub fn command(args: &[std::ffi::OsString]) -> Result<()> {
     let args: Vec<_> = args.iter().filter_map(|s| s.to_str()).collect();
     match args.as_slice() {
         ["id"] => println!("{}", p.id()?),
+        ["list"] => {
+            let local = name();
+            println!("{local} · This device");
+            for d in devices::list(&p, &local)? {
+                println!("{} · {}", d.label, d.status());
+            }
+        }
         ["serve"] => runtime()?.block_on(p.serve())?,
         ["sync"] => println!("{:?}", runtime()?.block_on(p.sync())?),
         ["enable", id] => p.enable_trusted(id)?,
         ["share", id] => p.set(id, Access::Share)?,
         ["follow", id] => p.set(id, Access::Follow)?,
         ["forget", id] => p.set(id, Access::Forget)?,
-        _ => bail!("--peers id | serve | sync | enable ID | share ID | follow ID | forget ID"),
+        _ => {
+            bail!("--peers id | list | serve | sync | enable ID | share ID | follow ID | forget ID")
+        }
     }
     Ok(())
 }

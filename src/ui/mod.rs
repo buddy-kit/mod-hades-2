@@ -55,11 +55,10 @@ impl App {
         let paint = ctx.clone();
         std::thread::spawn(move || {
             use crate::icons::*;
-            if let Some(root) = crate::paths::content()
-                && let Ok(catalog) = catalog(&root)
-            {
-                let entries = CATALOG.get_or_init(|| catalog);
-                let _ = IMAGES.set(load(&root, entries).unwrap_or_default());
+            if let Ok((catalog, images, source)) = cache::resolve() {
+                let _ = CATALOG.set(catalog);
+                let _ = cache::SOURCE.set(source);
+                let _ = IMAGES.set(images);
             } else {
                 let _ = IMAGES.set(Default::default());
             }
@@ -131,7 +130,9 @@ impl App {
                         || self.night == 0 && found != Some(0)
                     {
                         self.night = 0;
-                        self.screen = 0;
+                        if !self.connections.remote() {
+                            self.screen = 0;
+                        }
                     } else {
                         self.night = found.unwrap_or_default()
                     }
@@ -157,7 +158,10 @@ impl App {
             let delta = ctx.input(|i| {
                 i.key_pressed(Key::ArrowDown) as isize - i.key_pressed(Key::ArrowUp) as isize
             });
-            if delta != 0 {
+            if delta != 0
+                && !Popup::is_any_open(ctx)
+                && !(self.tab == Tab::History && self.connections.remote())
+            {
                 match self.tab {
                     Tab::Builds => self.move_plan(delta),
                     Tab::History => {
@@ -175,6 +179,7 @@ impl App {
             }
         }
         let small = ctx.content_rect().width() < 700.;
+        let compact_header = ctx.content_rect().width() < 800.;
         TopBottomPanel::top("crown")
             .frame(
                 Frame::new()
@@ -183,7 +188,7 @@ impl App {
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    if !small {
+                    if !compact_header {
                         let (r, _) = ui.allocate_exact_size(vec2(34., 34.), Sense::hover());
                         moon(ui.painter(), r.center(), 14.);
                         ui.label(RichText::new("Hades II").font(heading(25.)).color(GOLD));
@@ -201,7 +206,10 @@ impl App {
                         {
                             buddy_plugin_api::open_games(ctx)
                         }
-                        if !small && ui.available_width() > 200. {
+                        if !small {
+                            self.connections.picker(ui, &mut self.tab, &mut self.screen);
+                        }
+                        if !small && !self.connections.remote() && ui.available_width() > 200. {
                             ui.add(
                                 Label::new(RichText::new(&self.status).color(MUTED).size(14.))
                                     .truncate(),
@@ -209,8 +217,16 @@ impl App {
                         }
                     });
                 });
+                if small {
+                    ui.horizontal(|ui| {
+                        ui.label("Device");
+                        self.connections.picker(ui, &mut self.tab, &mut self.screen);
+                    });
+                }
             });
-        if matches!(self.tab, Tab::Builds | Tab::History) && !small {
+        let shelf =
+            self.tab == Tab::Builds || (self.tab == Tab::History && !self.connections.remote());
+        if shelf && !small {
             let width = (ctx.content_rect().width() * 0.247).clamp(198., 290.);
             SidePanel::left("shelf")
                 .exact_width(width)
@@ -231,7 +247,7 @@ impl App {
                     .inner_margin(if small { 10. } else { 18. }),
             )
             .show(ctx, |ui| {
-                if small && matches!(self.tab, Tab::Builds | Tab::History) {
+                if small && shelf {
                     ui.horizontal(|ui| {
                         let len = if self.tab == Tab::History {
                             self.nights().count()
@@ -443,8 +459,12 @@ impl App {
         );
         ui.label(&self.status);
         ui.label(match crate::icons::IMAGES.get() {
-            Some(map) if !map.is_empty() => format!("{} icons from your local game", map.len()),
-            Some(_) => "Using symbols · no readable local icon pack".into(),
+            Some(map) if !map.is_empty() => format!(
+                "{} icons from {}",
+                map.len(),
+                crate::icons::cache::SOURCE.get().unwrap_or(&"game files")
+            ),
+            Some(_) => "Using symbols · no readable game or private icon cache".into(),
             None => "Reading game artwork…".into(),
         });
         for d in crate::paths::directories() {

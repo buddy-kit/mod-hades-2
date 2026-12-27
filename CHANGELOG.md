@@ -4,6 +4,9 @@
 
 ### Added
 
+- Desktop — Choose a trusted Buddy device in the header before its first Hades II recording arrives. Follow its latest night or stay on a specific replay.
+- Desktop + CLI — Use a private boon icon cache on personal viewers without a complete game installation. Check device names and Hades II access with `--peers list`.
+
 - Desktop — Detect Hades II launches on Mac and SteamOS for Buddy’s optional Auto-start setting.
 
 - In-game — Show checkpoint goals with the SteamOS launch wrapper. The optional profile observer checks world shop prices and remaining rerolls before advising.

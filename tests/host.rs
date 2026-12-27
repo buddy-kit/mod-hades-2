@@ -4,11 +4,17 @@ use std::process::{Command, Stdio};
 #[test]
 fn desktop_roundtrip() {
     let home = tempfile::tempdir().unwrap();
+    let icons = std::env::var_os("HADES2_TEST_ART");
+    if let Some(path) = &icons {
+        std::fs::create_dir(home.path().join("cache")).unwrap();
+        std::fs::copy(path, home.path().join("cache/boons-v1.bin")).unwrap();
+    }
     let mut child = Command::new(
         std::env::var_os("HADES2_TEST_BINARY")
             .unwrap_or_else(|| env!("CARGO_BIN_EXE_hades2-buddy").into()),
     )
     .arg("--buddy-plugin-ui")
+    .env("HADES2_CONTENT", home.path())
     .env("HADES2_SAVE_DIR", "./tests/none")
     .env("HADES2_BUDDY_HOME", home.path())
     .stdin(Stdio::piped())
@@ -17,7 +23,12 @@ fn desktop_roundtrip() {
     .unwrap();
     let mut input = child.stdin.take().unwrap();
     let mut output = child.stdout.take().unwrap();
-    for (w, h) in [(1280, 800), (720, 412), (640, 480), (480, 320), (1400, 950)] {
+    let mut painted = false;
+    let sizes = [(1280, 800), (720, 412), (640, 480), (480, 320), (1400, 950)];
+    for (w, h) in sizes.into_iter().chain(std::iter::repeat_n(
+        (1280, 800),
+        if icons.is_some() { 10 } else { 0 },
+    )) {
         let raw = RawInput {
             screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(w as f32, h as f32))),
             ..Default::default()
@@ -34,11 +45,18 @@ fn desktop_roundtrip() {
         )
         .unwrap();
         let (result, _) = receive_settings(&mut output).unwrap();
+        painted |= result.frame.textures.set.iter().any(|(id, delta)| {
+            delta.image.size() == [60, 60]
+                && result.frame.meshes.iter().any(|(_, m)| m.texture_id == *id)
+        });
         assert!(!result.frame.meshes.is_empty());
         assert!(result.frame.meshes.iter().all(|(_, m)| m.is_valid()));
     }
     request(&mut input, &Request::Exit).unwrap();
     assert!(child.wait().unwrap().success());
+    if icons.is_some() {
+        assert!(painted, "no boon texture was drawn in the host");
+    }
 }
 
 #[test]

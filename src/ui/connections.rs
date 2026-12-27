@@ -11,6 +11,13 @@ use std::{
     sync::mpsc::{self, Receiver},
     time::{Duration, Instant, SystemTime},
 };
+#[derive(Default, PartialEq, Clone)]
+enum Host {
+    #[default]
+    All,
+    Local,
+    Peer(String),
+}
 type PairResult = anyhow::Result<(String, Option<Published>)>;
 #[derive(Default)]
 pub(super) struct Connections {
@@ -19,6 +26,11 @@ pub(super) struct Connections {
     invite: Option<Published>,
     task: Option<Receiver<PairResult>>,
     notice: String,
+    host: Host,
+    devices: Vec<peers::devices::Device>,
+    local_name: String,
+    refreshed: Option<Instant>,
+    pinned: bool,
     entries: Vec<(String, PathBuf, SystemTime)>,
     active: Option<PathBuf>,
     last: Option<Instant>,
@@ -27,11 +39,101 @@ pub(super) struct Connections {
     cursor: Option<usize>,
 }
 impl Connections {
+    pub fn recording_selected(&self) -> bool {
+        self.remote() || self.active.is_some()
+    }
+    pub fn remote(&self) -> bool {
+        matches!(self.host, Host::Peer(_))
+    }
     pub fn local(&mut self) {
+        self.pinned = false;
         self.active = None;
         self.cursor = None;
         self.stamp = None;
         self.frames.clear();
+    }
+    fn current(&self) -> Option<&peers::devices::Device> {
+        let Host::Peer(id) = &self.host else {
+            return None;
+        };
+        self.devices.iter().find(|d| d.id == *id)
+    }
+    fn refresh(&mut self) {
+        if self
+            .refreshed
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(2))
+        {
+            return;
+        }
+        self.init();
+        self.refreshed = Some(Instant::now());
+        self.local_name = peers::name();
+        if let Some(p) = &self.peer {
+            match peers::devices::list(p, &self.local_name) {
+                Ok(rows) => self.devices = rows,
+                Err(e) => {
+                    self.devices.clear();
+                    self.notice = e.to_string();
+                }
+            }
+        }
+        self.last = None;
+    }
+    pub fn picker(&mut self, ui: &mut Ui, tab: &mut super::Tab, screen: &mut usize) {
+        self.refresh();
+        ui.ctx().request_repaint_after(Duration::from_secs(2));
+        let title = match &self.host {
+            Host::All => "All Devices",
+            Host::Local => &self.local_name,
+            Host::Peer(_) => self.current().map_or("Unavailable", |d| d.label.as_str()),
+        };
+        let mut next = None;
+        ComboBox::from_id_salt("devices")
+            .selected_text(RichText::new(title).color(MINT))
+            .width(176.)
+            .truncate()
+            .show_ui(ui, |ui| {
+                if ui
+                    .selectable_label(self.host == Host::All, "All Devices")
+                    .clicked()
+                {
+                    next = Some(Host::All);
+                }
+                if ui
+                    .selectable_label(
+                        self.host == Host::Local,
+                        format!("{} · This device", self.local_name),
+                    )
+                    .clicked()
+                {
+                    next = Some(Host::Local);
+                }
+                for d in &self.devices {
+                    let host = Host::Peer(d.id.clone());
+                    if ui
+                        .selectable_label(
+                            self.host == host,
+                            format!("{} · {}", d.label, d.status()),
+                        )
+                        .on_hover_text(&d.id)
+                        .clicked()
+                    {
+                        next = Some(host);
+                    }
+                }
+                ui.separator();
+                if ui.button("Manage devices…").clicked() {
+                    *tab = super::Tab::Settings;
+                    ui.close();
+                }
+            });
+        if let Some(host) = next {
+            self.host = host;
+            self.local();
+            self.last = None;
+            *screen = 0;
+            *tab = super::Tab::History;
+        }
     }
     fn init(&mut self) {
         if self.peer.is_none() {
@@ -53,6 +155,7 @@ impl Connections {
         });
     }
     fn report(&mut self, result: anyhow::Result<()>) {
+        self.refreshed = None;
         self.notice = result.map_or_else(|e| e.to_string(), |_| "Updated Hades II access".into());
     }
     pub fn settings(&mut self, ui: &mut Ui, selected: Option<&crate::builds::Build>) {
@@ -123,9 +226,7 @@ impl Connections {
                 }
             });
         });
-        let mut devices = p.trusted_devices().unwrap_or_default();
-        devices.extend(p.followed());
-        devices.extend(p.readers());
+
         if let Some(b) = peers::incoming() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(format!("Remote overlay · {}", b.name));
@@ -134,21 +235,12 @@ impl Connections {
                 }
             });
         }
-        for id in devices {
+        for d in peers::devices::list(&p, &self.local_name).unwrap_or_default() {
+            let id = d.id;
             ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new(format!(
-                        "{} · {}",
-                        p.device_name(&id).unwrap_or_default(),
-                        &id[..10]
-                    ))
-                    .color(GOLD),
-                )
-                .on_hover_text(&id);
-                if p.paired().contains(&id)
-                    || p.followed().contains(&id)
-                    || p.readers().contains(&id)
-                {
+                ui.label(RichText::new(format!("{} · {}", d.label, &id[..10])).color(GOLD))
+                    .on_hover_text(&id);
+                if d.following || d.sharing {
                     if p.confirmed_pairs().contains(&id) {
                         let mut allow = p.settings_editors().contains(&id);
                         if ui.checkbox(&mut allow, "Allow overlay changes").changed() {
@@ -190,21 +282,32 @@ impl Connections {
         {
             return;
         }
-        self.init();
         self.last = Some(Instant::now());
-        let (Ok(root), Some(peer)) = (paths::data(), &self.peer) else {
-            return;
-        };
-        let lib = recordings::library(&root);
-        let mut folders = vec![("This device".to_owned(), lib.originals.clone())];
-        for id in peer.followed() {
-            let name = peer
-                .device_name(&id)
-                .unwrap_or_else(|| id[..10].to_string());
-            folders.push((name, lib.cache.join(id).join("recordings")));
+        if let Ok(root) = paths::data() {
+            self.scan_library(&root);
+        }
+    }
+    fn scan_library(&mut self, root: &std::path::Path) {
+        let lib = recordings::library(root);
+        let mut folders = Vec::new();
+        if !self.remote() {
+            folders.push((self.local_name.clone(), lib.originals.clone()));
+        }
+        for d in &self.devices {
+            if d.following
+                && (self.host == Host::All || matches!(&self.host,Host::Peer(id) if *id == d.id))
+            {
+                let peer = lib.cache.join(&d.id);
+                if !lib.cache.is_symlink() && !peer.is_symlink() {
+                    folders.push((d.label.clone(), peer.join("recordings")));
+                }
+            }
         }
         let mut entries = Vec::new();
         for (label, dir) in folders {
+            if dir.is_symlink() {
+                continue;
+            }
             for e in fs::read_dir(dir).into_iter().flatten().flatten() {
                 let path = e.path();
                 let name = e.file_name();
@@ -237,15 +340,62 @@ impl Connections {
             )
         });
         self.entries = entries;
-        if let Some(a) = &mut self.active
-            && !a.exists()
-            && a.with_extension("archive").exists()
+        let previous = self.active.clone();
+        if let Some(path) = &self.active {
+            let archive = path.with_extension("archive");
+            if self.entries.iter().any(|e| e.1 == archive) {
+                self.active = Some(archive);
+            }
+        }
+        if !self.remote()
+            && !self
+                .entries
+                .iter()
+                .any(|e| Some(&e.1) == self.active.as_ref())
         {
-            a.set_extension("archive");
+            self.active = None;
+        }
+        if self.remote()
+            && (!self.pinned
+                || !self
+                    .entries
+                    .iter()
+                    .any(|e| Some(&e.1) == self.active.as_ref()))
+        {
+            self.active = self.entries.first().map(|e| e.1.clone());
+            self.pinned = false;
+        }
+        if self.active != previous {
+            self.cursor = None;
+            self.stamp = None;
+            self.frames.clear();
         }
     }
     pub fn source(&mut self, ui: &mut Ui, screen: &mut usize) -> Option<Night> {
         self.scan();
+        let remote = self.remote();
+        if remote && self.entries.is_empty() {
+            let Some(d) = self.current() else {
+                ui.label("Device unavailable. Choose another device or manage connections.");
+                return None;
+            };
+            ui.label(RichText::new(&d.label).font(heading(26.)).color(GOLD));
+            if d.following {
+                ui.label("Waiting for Hades II recordings. Enable sharing on the other device and keep Buddy open on both.");
+                ui.label("Buddy 0.2.0 can sync one game at a time.");
+            } else if d.trusted {
+                ui.label("This device is trusted by Buddy. Share your Hades II recordings and follow this device? Enable sharing on both devices.");
+                if ui.button("Share & follow Hades II").clicked()
+                    && let Some(p) = &self.peer
+                {
+                    self.report(p.enable_trusted(&d.id));
+                }
+                ui.label(&self.notice);
+            } else {
+                ui.label("Sharing only. Pair in Settings to follow this device.");
+            }
+            return None;
+        }
         let title = self
             .entries
             .iter()
@@ -256,9 +406,24 @@ impl Connections {
             .selected_text(title)
             .width(ui.available_width().min(360.))
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.active, None, "Local profile");
+                if remote {
+                    if ui
+                        .selectable_label(!self.pinned, "Latest recording")
+                        .clicked()
+                    {
+                        self.pinned = false;
+                        self.active = self.entries.first().map(|e| e.1.clone());
+                    }
+                } else {
+                    ui.selectable_value(&mut self.active, None, "Local profile");
+                }
                 for (name, path, _) in &self.entries {
-                    ui.selectable_value(&mut self.active, Some(path.clone()), name);
+                    if ui
+                        .selectable_value(&mut self.active, Some(path.clone()), name)
+                        .clicked()
+                    {
+                        self.pinned = true;
+                    }
                 }
             });
         if self.active != prev {
@@ -269,13 +434,17 @@ impl Connections {
         }
         let active = self.active.as_ref()?;
         let Some((_, _, stamp)) = self.entries.iter().find(|e| e.1 == *active) else {
-            ui.label("Source unavailable. Showing local history.");
+            ui.label("Recording unavailable.");
             return None;
         };
-        if Some(*stamp) != self.stamp
-            && let Ok(f) = fs::File::open(active)
-            && let Ok(rows) = recordings::read(&f)
-        {
+        if Some(*stamp) != self.stamp {
+            let Ok(rows) = fs::File::open(active)
+                .map_err(anyhow::Error::from)
+                .and_then(|f| recordings::read(&f))
+            else {
+                ui.label("Waiting for a complete checkpoint.");
+                return None;
+            };
             self.frames = rows;
             self.stamp = Some(*stamp);
             if self.cursor.is_none() {
@@ -283,7 +452,7 @@ impl Connections {
             }
         }
         if self.frames.is_empty() {
-            ui.label("Waiting for a complete checkpoint. Showing local history.");
+            ui.label("Waiting for a complete checkpoint.");
             return None;
         }
         let end = self.frames.len() - 1;
@@ -291,12 +460,14 @@ impl Connections {
         ui.horizontal_wrapped(|ui| {
             if ui.button("‹ Earlier").clicked() {
                 i = i.saturating_sub(1);
+                self.pinned = true;
                 self.cursor = Some(i);
                 *screen = 0;
             }
             ui.label(format!("Checkpoint {} / {}", i + 1, end + 1));
             if ui.button("Later ›").clicked() {
                 i = (i + 1).min(end);
+                self.pinned = true;
                 self.cursor = Some(i);
                 *screen = 0;
             }
@@ -312,3 +483,6 @@ impl Connections {
         self.frames.get(i).cloned()
     }
 }
+
+#[cfg(test)]
+mod tests;

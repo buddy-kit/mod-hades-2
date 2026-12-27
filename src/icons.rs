@@ -15,6 +15,13 @@ pub const GODS: [&str; 10] = [
     "Poseidon",
     "Zeus",
 ];
+pub mod cache;
+fn sources() -> impl Iterator<Item = &'static str> {
+    GODS.into_iter().chain([
+        "Duo", "Staff", "Axe", "Lob", "Torch", "Dagger", "Suit", "Aspect", "Artemis", "Athena",
+        "Hades", "Dionysus", "Icarus", "Keepsake",
+    ])
+}
 pub struct Trait {
     pub name: String,
     pub source: &'static str,
@@ -62,10 +69,7 @@ pub fn catalog(root: &Path) -> Result<Catalog> {
         "FilePath",
     )?;
     let mut map = Catalog::new();
-    for source in GODS.into_iter().chain([
-        "Duo", "Staff", "Axe", "Lob", "Torch", "Dagger", "Suit", "Aspect", "Artemis", "Athena",
-        "Hades", "Dionysus", "Icarus", "Keepsake",
-    ]) {
+    for source in sources() {
         let Ok(file) = fs::read_to_string(root.join(format!("Scripts/TraitData_{source}.lua")))
         else {
             continue;
