@@ -5,6 +5,7 @@ mod paths;
 mod plans;
 mod replay;
 mod save;
+mod ui;
 use anyhow::{Context, Result, bail};
 use std::{
     env,
@@ -15,6 +16,7 @@ use std::{
 fn main() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     match args.first().and_then(|a| a.to_str()) {
+        Some("--buddy-plugin-ui") => ui::serve()?,
         Some("--buddy-plugin-info") => println!(
             "{}",
             serde_json::json!({"id":"hades2","version":env!("CARGO_PKG_VERSION"),"api":buddy_plugin_api::PROTOCOL})

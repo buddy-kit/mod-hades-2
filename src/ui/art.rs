@@ -1,0 +1,162 @@
+use egui::*;
+use std::f32::consts::TAU;
+
+pub const INK: Color32 = Color32::from_rgb(15, 16, 34);
+pub const PANEL: Color32 = Color32::from_rgb(31, 29, 53);
+pub const LINE: Color32 = Color32::from_rgb(76, 67, 103);
+pub const GOLD: Color32 = Color32::from_rgb(244, 204, 130);
+pub const IVORY: Color32 = Color32::from_rgb(250, 241, 217);
+pub const MINT: Color32 = Color32::from_rgb(128, 243, 201);
+pub const MUTED: Color32 = Color32::from_rgb(190, 179, 211);
+pub const JADE: Color32 = Color32::from_rgb(24, 62, 62);
+pub const LILAC: Color32 = Color32::from_rgb(194, 157, 251);
+
+pub fn heading(n: f32) -> FontId {
+    FontId::new(n, FontFamily::Name("Moon".into()))
+}
+pub fn bold(n: f32) -> FontId {
+    FontId::new(n, FontFamily::Name("Strong".into()))
+}
+pub fn setup(ctx: &Context) {
+    let mut f = FontDefinitions::default();
+    let body = FontFamily::Proportional;
+    for (name, bytes, family) in [
+        (
+            "Lato",
+            include_bytes!("../../assets/lato/Lato-Regular.ttf").as_slice(),
+            body.clone(),
+        ),
+        (
+            "Moon",
+            include_bytes!("../../assets/spectral/SpectralSC-Medium.ttf").as_slice(),
+            heading(15.).family,
+        ),
+        (
+            "Strong",
+            include_bytes!("../../assets/lato/Lato-Bold.ttf").as_slice(),
+            bold(15.).family,
+        ),
+    ] {
+        f.font_data
+            .insert(name.into(), FontData::from_static(bytes).into());
+        let mut stack = f.families[&body].clone();
+        stack.insert(0, name.into());
+        f.families.insert(family, stack);
+    }
+    ctx.set_fonts(f);
+    ctx.style_mut(|s| {
+        s.visuals = Visuals::dark();
+        s.visuals.override_text_color = Some(IVORY);
+        s.visuals.window_fill = PANEL;
+        s.visuals.panel_fill = INK;
+        s.visuals.faint_bg_color = PANEL;
+        s.visuals.selection.bg_fill = JADE;
+        s.visuals.selection.stroke = Stroke::new(1_f32, MINT);
+        s.visuals.widgets.inactive.weak_bg_fill = PANEL;
+        s.visuals.widgets.hovered.weak_bg_fill = JADE;
+        s.visuals.widgets.hovered.bg_stroke = Stroke::new(1_f32, MINT);
+        s.visuals.widgets.active.weak_bg_fill = JADE;
+        s.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1_f32, LINE);
+        s.spacing.item_spacing = vec2(8., 6.);
+        s.spacing.button_padding = vec2(10., 6.);
+        s.text_styles
+            .insert(TextStyle::Body, FontId::proportional(16.));
+        s.text_styles.insert(TextStyle::Button, bold(15.));
+    });
+}
+fn star(p: &Painter, c: Pos2, r: f32, col: Color32) {
+    for (a, b) in [(0.23, 1.), (0.82, 0.22)] {
+        p.add(Shape::convex_polygon(
+            vec![
+                c - vec2(r * a, 0.),
+                c - vec2(0., r * b),
+                c + vec2(r * a, 0.),
+                c + vec2(0., r * b),
+            ],
+            col,
+            Stroke::NONE,
+        ));
+    }
+}
+pub fn sky(p: &Painter, r: Rect) {
+    let mut m = Mesh::default();
+    for (pos, color) in [
+        (r.left_top(), Color32::from_rgb(38, 28, 64)),
+        (r.right_top(), Color32::from_rgb(19, 53, 62)),
+        (r.left_bottom(), INK),
+        (r.right_bottom(), Color32::from_rgb(27, 25, 52)),
+    ] {
+        m.colored_vertex(pos, color)
+    }
+    m.add_triangle(0, 1, 2);
+    m.add_triangle(1, 2, 3);
+    p.add(m);
+    for i in 1..100 {
+        let c = r.min
+            + vec2(
+                ((i * 1193) % 1021) as f32 / 1021. * r.width(),
+                ((i * 967) % 701) as f32 / 701. * r.height(),
+            );
+        if i % 13 == 0 {
+            star(p, c, 3.8, GOLD.gamma_multiply(0.7))
+        } else {
+            p.circle_filled(c, 0.8, MINT.gamma_multiply(0.5));
+        }
+    }
+}
+pub fn moon(p: &Painter, c: Pos2, r: f32) {
+    for (scale, col) in [(1., GOLD), (0.89, MINT), (0.62, LINE)] {
+        p.circle_stroke(c, r * scale, Stroke::new(r * 0.012, col));
+    }
+    for i in 0..48 {
+        let a = Vec2::angled(TAU * i as f32 / 48.);
+        p.line_segment(
+            [
+                c + a * r * 0.9,
+                c + a * r * if i % 3 == 0 { 1. } else { 0.94 },
+            ],
+            Stroke::new(r * 0.011, GOLD),
+        );
+    }
+    for j in 0..2 {
+        let mut points = vec![];
+        for i in 0..=4 {
+            points.push(c + Vec2::angled(TAU * (i as f32 / 4. + j as f32 / 8.)) * r * 0.86)
+        }
+        p.add(Shape::line(points, Stroke::new(r * 0.012, LILAC)));
+    }
+    p.circle_filled(c, r * 0.55, INK);
+    p.circle_filled(c, r * 0.46, MINT);
+    p.circle_filled(c + vec2(0.15, -0.13) * r, r * 0.41, INK);
+    star(p, c + vec2(0.18, -0.12) * r, r * 0.29, GOLD);
+    for i in 0..4 {
+        star(
+            p,
+            c + Vec2::angled(TAU * i as f32 / 4.) * r,
+            r * 0.15,
+            IVORY,
+        )
+    }
+}
+pub fn line(ui: &mut Ui) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.), Sense::hover());
+    let p = ui.painter();
+    let c = r.center();
+    for end in [r.left_center(), r.right_center()] {
+        let t = (end - c).normalized();
+        p.line_segment([c + t * 11., end], Stroke::new(1_f32, LINE));
+    }
+    star(p, c, 5., GOLD)
+}
+pub fn diamond(p: &Painter, c: Pos2, r: f32, col: Color32, selected: bool) {
+    p.add(Shape::convex_polygon(
+        (0..4)
+            .map(|i| c + Vec2::angled(i as f32 * TAU / 4.) * r)
+            .collect(),
+        if selected { JADE } else { INK },
+        Stroke::new(1.3_f32, col),
+    ));
+    if selected {
+        star(p, c, r * 0.66, MINT)
+    }
+}

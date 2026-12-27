@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Stage a Buddy 0.2.0 plugin, optionally with a local test manifest."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def notices(target, dest):
+    meta = json.loads(subprocess.check_output([
+        "cargo", "metadata", "--locked", "--format-version", "1",
+        "--filter-platform", target], cwd=ROOT))
+    texts = {}
+    for package in meta["packages"]:
+        if not package["source"]:
+            continue
+        root = Path(package["manifest_path"]).parent
+        name = package["name"]
+        files = [p for p in root.iterdir() if p.is_file() and
+                 p.name.lower().startswith(("license", "copying", "notice", "licence"))]
+        if name == "epaint_default_fonts":
+            files.extend((root / "fonts").glob("*.txt"))
+        for project in ("egui", "profiling"):
+            if "/" + project in (package["repository"] or "") and (
+                    not files or name == "epaint_default_fonts"):
+                files.append(ROOT / "licenses" / (project + ".txt"))
+        if not files and package["license"] in ("MIT OR Apache-2.0", "Apache-2.0 OR MIT"):
+            files.append(ROOT / "licenses" / "Apache-2.0.txt")
+        if not files:
+            raise SystemExit("Missing license for " + name)
+        for f in sorted(files):
+            texts.setdefault(f.read_text(encoding="utf-8").strip(), []).append(
+                f"{name} {package['version']} ({package['license']})")
+    with dest.open("w", encoding="utf-8") as out:
+        for text, labels in texts.items():
+            print(", ".join(labels), text, "", sep="\n", file=out)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--target", required=True)
+    parser.add_argument("--stage", type=Path, required=True)
+    parser.add_argument("--test-package", action="store_true")
+    args = parser.parse_args()
+    meta = json.loads((ROOT / "plugin.json").read_text())
+    target = args.target
+    executable = meta["entrypoints"][target]
+    dest = args.stage.resolve()
+    dest.mkdir(parents=True, exist_ok=True)
+    output = ROOT / os.environ.get("CARGO_TARGET_DIR", "target")
+    subprocess.run(["cargo", "build", "--locked", "--release", "--target", target],
+                   check=True, cwd=ROOT)
+    shutil.copy2(output / target / "release" / executable, dest / executable)
+    (dest / executable).chmod(0o755)
+    for name in ("README.md", "CHANGELOG.md", "buddy-icon.png", "buddy-window.json", "buddy-theme.css"):
+        shutil.copy2(ROOT / name, dest)
+    shutil.copy2(ROOT / "assets/spectral/SpectralSC-Medium.ttf", dest / "buddy-heading.ttf")
+    licenses = dest / "licenses"
+    licenses.mkdir(exist_ok=True)
+    for font in ("lato", "spectral"):
+        shutil.copy2(ROOT / "assets" / font / "OFL.txt", licenses / (font + "-OFL.txt"))
+    notices(target, licenses / "ThirdPartyNotices.txt")
+    if args.test_package:
+        shutil.copy2(ROOT / "scripts/install-test.sh", dest)
+        manifest = {k: meta[k] for k in ("id", "name", "api", "version", "description", "author", "homepage")}
+        manifest.update(target=target, entrypoint=executable)
+        (dest / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

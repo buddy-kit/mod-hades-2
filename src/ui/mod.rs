@@ -1,0 +1,375 @@
+mod art;
+mod history;
+mod planner;
+use crate::{
+    advisor::Kind,
+    collector::Watch,
+    model::{Night, Profile},
+    plans::{self, PLANS},
+};
+use art::*;
+use egui::*;
+use std::sync::mpsc::{self, Receiver};
+use std::time::Duration;
+
+#[derive(Default, PartialEq, Clone, Copy)]
+enum Tab {
+    #[default]
+    Builds,
+    History,
+    Settings,
+}
+type Update = Result<(u32, Profile), String>;
+#[derive(Default)]
+struct App {
+    tab: Tab,
+    plan: usize,
+    night: usize,
+    screen: usize,
+    held: Vec<String>,
+    kind: Kind,
+    choice: [String; 2],
+    low: bool,
+    profile: Profile,
+    status: String,
+    rx: Option<Receiver<Update>>,
+    scroll: bool,
+    query: String,
+}
+impl App {
+    fn start(ctx: &Context) -> Self {
+        let (tx, rx) = mpsc::sync_channel(2);
+        let context = ctx.clone();
+        std::thread::spawn(move || {
+            let mut watcher = Watch::default();
+            let mut last_error = None;
+            loop {
+                let next = match watcher.poll() {
+                    Ok(Some(pair)) => {
+                        last_error = None;
+                        Some(Ok(pair))
+                    }
+                    Err(e) if last_error.as_ref() != Some(&e.to_string()) => {
+                        last_error = Some(e.to_string());
+                        Some(Err(e.to_string()))
+                    }
+                    _ => None,
+                };
+                if let Some(update) = next {
+                    if tx.send(update).is_err() {
+                        break;
+                    }
+                    context.request_repaint();
+                }
+                std::thread::sleep(Duration::from_secs(2));
+            }
+        });
+        let mut s = Self {
+            rx: Some(rx),
+            status: "Looking for a checkpoint…".into(),
+            ..Default::default()
+        };
+        s.select(0);
+        s
+    }
+    fn select(&mut self, i: usize) {
+        self.plan = i;
+        self.held.clear();
+        self.low = false;
+        self.set_kind(Kind::Door)
+    }
+    fn nights(&self) -> impl Iterator<Item = &Night> {
+        self.profile.current.iter().chain(&self.profile.history)
+    }
+    fn tick(&mut self) {
+        while let Some(Ok(update)) = self.rx.as_ref().map(Receiver::try_recv) {
+            match update {
+                Ok((slot, p)) => {
+                    let was = self.nights().nth(self.night).map(|n| n.number);
+                    self.status = format!("Profile {slot}  ·  Revision {}", p.revision);
+                    self.profile = p;
+                    let found = self.nights().position(|n| Some(n.number) == was);
+                    self.night = found.unwrap_or(0);
+                    self.screen = 0;
+                }
+                Err(e) => self.status = e,
+            }
+        }
+    }
+    fn draw(&mut self, ctx: &Context) {
+        self.tick();
+        if !ctx.wants_keyboard_input() {
+            if ctx.input(|i| i.key_pressed(Key::Tab)) {
+                self.tab = match self.tab {
+                    Tab::Builds => Tab::History,
+                    Tab::History => Tab::Settings,
+                    Tab::Settings => Tab::Builds,
+                };
+                self.scroll = true
+            }
+            let delta = ctx.input(|i| {
+                i.key_pressed(Key::ArrowDown) as isize - i.key_pressed(Key::ArrowUp) as isize
+            });
+            if delta != 0 {
+                match self.tab {
+                    Tab::Builds => {
+                        self.select(self.plan.saturating_add_signed(delta).min(PLANS.len() - 1))
+                    }
+                    Tab::History => {
+                        let len = self.nights().count();
+                        self.night = self
+                            .night
+                            .saturating_add_signed(delta)
+                            .min(len.saturating_sub(1));
+                        self.screen = 0
+                    }
+                    Tab::Settings => (),
+                }
+                self.scroll = true;
+            }
+        }
+        let small = ctx.content_rect().width() < 700.;
+        TopBottomPanel::top("crown")
+            .frame(
+                Frame::new()
+                    .fill(INK)
+                    .inner_margin(Margin::symmetric(if small { 6 } else { 16 }, 9)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    if !small {
+                        let (r, _) = ui.allocate_exact_size(vec2(34., 34.), Sense::hover());
+                        moon(ui.painter(), r.center(), 14.);
+                        ui.label(RichText::new("Hades II").font(heading(25.)).color(GOLD));
+                        ui.add_space(16.);
+                    }
+                    ui.selectable_value(&mut self.tab, Tab::Builds, "Builds");
+                    ui.selectable_value(&mut self.tab, Tab::History, "Chronicle");
+                    ui.selectable_value(&mut self.tab, Tab::Settings, "Settings");
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if buddy_plugin_api::window_mode(ctx) == Some(true)
+                            && ui.button("Games").clicked()
+                        {
+                            buddy_plugin_api::open_games(ctx)
+                        }
+                        if !small && ui.available_width() > 200. {
+                            ui.add(
+                                Label::new(RichText::new(&self.status).color(MUTED).size(14.))
+                                    .truncate(),
+                            );
+                        }
+                    });
+                });
+            });
+        if self.tab != Tab::Settings && !small {
+            let width = (ctx.content_rect().width() * 0.247).clamp(198., 290.);
+            SidePanel::left("shelf")
+                .exact_width(width)
+                .resizable(false)
+                .frame(
+                    Frame::new()
+                        .fill(Color32::from_rgb(21, 20, 40))
+                        .inner_margin(10.),
+                )
+                .show(ctx, |ui| {
+                    self.shelf(ui);
+                });
+        }
+        CentralPanel::default()
+            .frame(
+                Frame::new()
+                    .fill(INK)
+                    .inner_margin(if small { 10. } else { 18. }),
+            )
+            .show(ctx, |ui| {
+                if small && self.tab != Tab::Settings {
+                    ui.horizontal(|ui| {
+                        let len = if self.tab == Tab::History {
+                            self.nights().count()
+                        } else {
+                            PLANS.len()
+                        };
+                        let i = if self.tab == Tab::History {
+                            self.night
+                        } else {
+                            self.plan
+                        };
+                        let mut next = i;
+                        if ui.button("‹ Prev").clicked() {
+                            next = i.saturating_sub(1)
+                        }
+                        if ui.button("Next ›").clicked() {
+                            next = (i + 1).min(len.saturating_sub(1))
+                        }
+                        if next != i {
+                            if self.tab == Tab::History {
+                                self.night = next;
+                                self.screen = 0
+                            } else {
+                                self.select(next)
+                            }
+                        }
+                        if len > 0 {
+                            ui.label(format!("{} / {}", next + 1, len));
+                        }
+                    });
+                }
+                ScrollArea::vertical()
+                    .id_salt(("main", self.tab as u8, self.plan, self.night))
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| match self.tab {
+                        Tab::Builds => self.planner(ui),
+                        Tab::History => self.history(ui),
+                        Tab::Settings => self.settings(ui),
+                    });
+            });
+        self.scroll = false;
+    }
+    fn shelf(&mut self, ui: &mut Ui) {
+        let history = self.tab == Tab::History;
+        let n = if history {
+            self.nights().count()
+        } else {
+            PLANS.len()
+        };
+        ui.add_space(5.);
+        ui.label(
+            RichText::new(if history {
+                format!("{n} nights")
+            } else {
+                format!("{n} build paths")
+            })
+            .font(heading(20.))
+            .color(GOLD),
+        );
+        line(ui);
+        if history {
+            ui.add(
+                TextEdit::singleline(&mut self.query)
+                    .hint_text("Weapon, Aspect, result…")
+                    .desired_width(f32::INFINITY),
+            );
+        }
+        let query = self.query.trim().to_lowercase();
+        let mut next = None;
+        ScrollArea::vertical()
+            .id_salt(("shelf", history))
+            .show(ui, |ui| {
+                for i in 0..n {
+                    let (title, details, active) = if history {
+                        let Some(n) = self.nights().nth(i) else {
+                            continue;
+                        };
+                        let title = format!("#{}   {}", n.number, plans::aspect(&n.aspect));
+                        let desc = format!("{} · {}", plans::weapon(&n.weapon), n.outcome);
+                        if !format!("{title} {desc} {}", n.route)
+                            .to_lowercase()
+                            .contains(&query)
+                        {
+                            continue;
+                        }
+                        (title, desc, i == self.night)
+                    } else {
+                        let Some(p) = PLANS.get(i) else { continue };
+                        (
+                            p.name.into(),
+                            format!("{} · {}", plans::weapon(p.weapon), plans::aspect(p.aspect)),
+                            i == self.plan,
+                        )
+                    };
+                    let (r, response) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 51.), Sense::click());
+                    if response.clicked() {
+                        next = Some(i)
+                    }
+                    if self.scroll && active {
+                        response.scroll_to_me(Some(Align::Center))
+                    }
+                    if ui.is_rect_visible(r) {
+                        let p = ui.painter();
+                        if active || response.hovered() {
+                            p.rect_filled(r, 5., if active { JADE } else { PANEL });
+                        }
+                        diamond(
+                            p,
+                            r.left_center() + vec2(12., 0.),
+                            7.,
+                            if active { MINT } else { LINE },
+                            active,
+                        );
+                        let x = r.left() + 26.;
+                        p.text(
+                            pos2(x, r.top() + 4.),
+                            Align2::LEFT_TOP,
+                            title,
+                            bold(if r.width() < 218. { 15. } else { 17. }),
+                            if active { MINT } else { IVORY },
+                        );
+                        p.text(
+                            pos2(x, r.bottom() - 5.),
+                            Align2::LEFT_BOTTOM,
+                            details,
+                            FontId::proportional(if r.width() < 218. { 12. } else { 14. }),
+                            MUTED,
+                        );
+                    }
+                }
+            });
+        if let Some(i) = next {
+            if history {
+                self.night = i;
+                self.screen = 0
+            } else {
+                self.select(i)
+            }
+        }
+    }
+    fn settings(&mut self, ui: &mut Ui) {
+        ui.label(RichText::new("Hades II").font(heading(30.)).color(GOLD));
+        ui.label(format!(
+            "Test version {}   ·   Buddy SDK 0.2.0",
+            env!("CARGO_PKG_VERSION")
+        ));
+        line(ui);
+        if let Some(mut g) = buddy_plugin_api::general(ui.ctx()) {
+            ui.horizontal(|ui| {
+                ui.label("Buddy scale");
+                if ui.button("−").clicked() {
+                    g.scale_step = (g.scale_step - 1).max(-2);
+                    buddy_plugin_api::update_general(ui.ctx(), g)
+                }
+                ui.label(format!("{}%", g.percent()));
+                if ui.button("+").clicked() {
+                    g.scale_step = (g.scale_step + 1).min(4);
+                    buddy_plugin_api::update_general(ui.ctx(), g)
+                }
+            });
+            if ui
+                .checkbox(&mut g.prerelease, "Include Buddy prereleases")
+                .changed()
+            {
+                buddy_plugin_api::update_general(ui.ctx(), g)
+            }
+        }
+        ui.add_space(12.);
+        ui.label(
+            RichText::new("Checkpoint reader")
+                .font(heading(22.))
+                .color(MINT),
+        );
+        ui.label(&self.status);
+        for d in crate::paths::directories() {
+            ui.label(RichText::new(d.display().to_string()).color(MUTED));
+        }
+        ui.label("Checks the newest local profile every two seconds. A saved choice may already be over. No game files are modified.");
+        ui.add_space(12.);
+        ui.label(RichText::new("Controls").font(heading(22.)).color(GOLD));
+        ui.label("Tab changes pages. Up and Down browse builds or nights. Use the pointer or touchscreen to compare rewards. Changes in the planner only affect the preview.");
+    }
+}
+pub fn serve() -> std::io::Result<()> {
+    let ctx = Context::default();
+    setup(&ctx);
+    let mut app = App::start(&ctx);
+    buddy_plugin_api::serve(&ctx, |ctx| app.draw(ctx))
+}
