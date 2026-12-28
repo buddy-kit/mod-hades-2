@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Desktop + In-game — Separate raw damage, gate payments and capped attacker totals. Report usable Magick and identify chain lightning, Ω blades and urn damage.
+- Desktop — Preserve recorded recommendations when the game promotes rarities in a saved choice. Match immediate picks even after the menu closes.
+
 - Desktop — Show Keepsake icons and distinguish Max Health and Max Magick increases in Run History. Refresh older private caches on viewers without a game installation.
 - Desktop + In-game — Use game artwork for supported room rewards and preserve icon proportions.
 

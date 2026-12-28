@@ -278,6 +278,22 @@ pub fn breakdown(counts: &Counts) -> Vec<(&'static str, f64)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn separate_overkill_gate_costs_and_reserved_magick() {
+        let c=super::Combat::parse("c2,ProjectileAresSwordEx/10/ProjectileZeusSpark/30/HadesUrnDeath/50,,Chronos/610/TrialUpgrade/160,,10150,165,44,0,,115").unwrap();
+        assert_eq!(c.damage(), Some(61.));
+        assert_eq!(c.payments(), Some(16.));
+        assert_eq!(c.available_mana, Some(115));
+        assert!(
+            super::breakdown(&c.dealt)
+                .iter()
+                .all(|(k, _)| *k != "Other")
+        );
+        let old = super::Combat::parse("c2,z,,,,200,100,20,0").unwrap();
+        assert_eq!(old.damage(), None);
+        assert!(old.available_mana.is_none());
+        assert!(super::Combat::parse("c2,z,,,,200,100,20,0,,101").is_none());
+    }
     use super::*;
     #[test]
     fn bounded_counters_and_resumes() {

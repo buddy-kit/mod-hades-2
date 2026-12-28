@@ -92,7 +92,7 @@ local function afterMana(run, before, ...)
 end
 -- Measure applied deltas after the callback, preserving nil and multiple results.
 local function measured(fn, healing)
-    local function finish(session, unit, hp, armor, ...)
+    local function record(session, unit, hp, armor)
         if events == session and hp and unit.Health then
             if healing then
                 session.Healed = session.Healed + math.max(0, unit.Health - hp)
@@ -101,6 +101,9 @@ local function measured(fn, healing)
                 session.ArmorDamage = session.ArmorDamage + math.max(0, armor - (unit.HealthBuffer or 0))
             end
         end
+    end
+    local function finish(session, unit, hp, armor, ...)
+        pcall(record, session, unit, hp, armor)
         return ...
     end
     return function(unit, hit, ...)

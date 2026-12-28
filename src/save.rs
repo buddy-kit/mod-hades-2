@@ -34,7 +34,7 @@ impl Field {
             (Run, "CurrentRoom") => Room,
             (
                 Room,
-                "ChosenRewardType" | "ForceLootName" | "ExitsUnlocked" | "OfferedRewards"
+                "Name" | "ChosenRewardType" | "ForceLootName" | "ExitsUnlocked" | "OfferedRewards"
                 | "ExitDoorRooms" | "UnavailableDoors" | "LastStandsUsed",
             ) => All,
             (Run, "NextRewardStoreName") => All,
