@@ -1,7 +1,13 @@
 //! Read the player's GUI atlas. Never execute scripts or follow paths from a package.
 use anyhow::{Context, Result, ensure};
 use egui::ColorImage;
-use std::{collections::HashMap, fs, io::Read, path::Path, sync::OnceLock};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    io::Read,
+    path::Path,
+    sync::OnceLock,
+};
 
 pub const GODS: [&str; 10] = [
     "Aphrodite",
@@ -123,7 +129,7 @@ struct Sprite<'a> {
     h: usize,
 }
 type Atlas<'a> = HashMap<&'a str, Vec<Sprite<'a>>>;
-fn manifest(mut data: &[u8]) -> Result<Atlas<'_>> {
+fn manifest<'a>(mut data: &'a [u8], wanted: &HashSet<&str>) -> Result<Atlas<'a>> {
     ensure!(take(&mut data, 4)? == [0, 0, 0, 7], "unsupported manifest");
     let mut map = Atlas::new();
     while data.first() == Some(&0xde) {
@@ -148,7 +154,7 @@ fn manifest(mut data: &[u8]) -> Result<Atlas<'_>> {
             let count = be(&mut group)?;
             take(&mut group, count * 8)?;
             if flags & 2 == 0
-                && name.contains("\\BoonIcons\\")
+                && wanted.contains(name)
                 && (1..=192).contains(&w)
                 && (1..=192).contains(&h)
             {
@@ -202,7 +208,12 @@ pub fn load(root: &Path, traits: &Catalog) -> Result<Art> {
     fs::File::open(base.join("GUI.pkg_manifest"))?
         .take(8 << 20)
         .read_to_end(&mut bytes)?;
-    let mut atlases = manifest(&bytes)?;
+    let wanted = traits
+        .values()
+        .map(|t| t.path.as_str())
+        .filter(|path| !path.is_empty())
+        .collect();
+    let mut atlases = manifest(&bytes, &wanted)?;
     let mut pkg = std::io::BufReader::new(fs::File::open(base.join("GUI.pkg"))?);
     let mut header = [0; 4];
     pkg.read_exact(&mut header)?;
@@ -258,7 +269,7 @@ mod tests {
     #[test]
     fn bounds_checked() {
         for n in 0..64 {
-            assert!(manifest(&vec![0; n]).is_err());
+            assert!(manifest(&vec![0; n], &HashSet::new()).is_err());
         }
         assert!(
             crop(
@@ -274,6 +285,38 @@ mod tests {
             .is_err()
         );
     }
+    #[test]
+    fn catalog_selects_keepsakes_and_skips_mipmaps_and_unrelated_art() {
+        let path = r"GUI\Screens\AwardMenu\Keepsake_58";
+        let mut group = Vec::new();
+        for word in [0x7fb1776bu32, 4, 4] {
+            group.extend(word.to_be_bytes());
+        }
+        for (name, width, flags) in [
+            (path, 98u32, 0),
+            (path, 49, 2),
+            (path, 193, 0),
+            ("other", 60, 0),
+        ] {
+            group.push(name.len() as u8);
+            group.extend(name.as_bytes());
+            for word in [0, 0, width, 100] {
+                group.extend(word.to_be_bytes());
+            }
+            group.extend([0; 24]);
+            group.push(flags);
+            group.extend([0; 4]);
+        }
+        let mut bytes = vec![0, 0, 0, 7, 0xde];
+        bytes.extend((group.len() as u32).to_be_bytes());
+        bytes.extend(group);
+        bytes.extend([0xdd, 1, b'a']);
+        let atlas = manifest(&bytes, &HashSet::from([path])).unwrap();
+        assert_eq!(atlas["a"].len(), 1);
+        assert_eq!(atlas["a"][0].name, path);
+        assert_eq!(atlas["a"][0].w, 98);
+    }
+
     #[test]
     fn misaligned_crop() {
         let mut raw = b"XNBw\x06\0".to_vec();
