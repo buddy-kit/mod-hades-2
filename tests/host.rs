@@ -5,6 +5,18 @@ use std::process::{Command, Stdio};
 fn desktop_roundtrip() {
     let home = tempfile::tempdir().unwrap();
     let icons = std::env::var_os("HADES2_TEST_ART");
+    let dir = home.path().join("library/recordings");
+    std::fs::create_dir_all(&dir).unwrap();
+    let replay = dir.join("night-sample12.archive");
+    if let Some(record) = std::env::var_os("HADES2_TEST_RECORDING") {
+        std::fs::copy(record, &replay).unwrap();
+    } else {
+        let rows=(1..=3).map(|depth|serde_json::json!({
+            "number":7,"revision":0,"weapon":"WeaponTorch","aspect":"TorchDetonateAspect",
+            "route":"Underworld","seconds":depth*10,"depth":depth,"outcome":"Checkpoint","traits":[],"screens":[]
+        }).to_string()+"\n").collect::<String>();
+        std::fs::write(&replay, rows).unwrap();
+    }
     if let Some(path) = &icons {
         std::fs::create_dir(home.path().join("cache")).unwrap();
         std::fs::copy(path, home.path().join("cache/boons-v1.bin")).unwrap();
@@ -52,7 +64,7 @@ fn desktop_roundtrip() {
         assert!(!result.frame.meshes.is_empty());
         assert!(result.frame.meshes.iter().all(|(_, m)| m.is_valid()));
     }
-    // Browse every section, then change a shared preference only on confirm.
+    // Scrub an archive and verify that marking it never changes the recording.
     let mut press = |key| {
         let events = [true, false]
             .into_iter()
@@ -84,8 +96,17 @@ fn desktop_roundtrip() {
         assert!(!window.open_games);
         change
     };
+    let original = std::fs::read(&replay).unwrap();
+    for key in [Key::Tab, Key::Home, Key::ArrowRight, Key::M] {
+        assert_eq!(press(key), None);
+    }
+    assert_eq!(
+        std::fs::read(home.path().join("bookmarks/night-sample12.json")).unwrap(),
+        b"[1]"
+    );
+    assert_eq!(std::fs::read(replay).unwrap(), original);
+    // Browse every section, then change a shared preference only on confirm.
     for key in [
-        Key::Tab,
         Key::Tab,
         Key::ArrowDown,
         Key::PageDown,

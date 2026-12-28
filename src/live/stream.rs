@@ -126,7 +126,7 @@ fn bounded_stream_preserves_order_and_handles_unknown_aspects() {
     };
     assert_eq!(n.spent_here, Some(2));
     let p = n.live.as_mut().unwrap().prompt.as_mut().unwrap();
-    p.evaluate(None);
+    p.evaluate(None, None);
     assert_eq!(p.best.as_ref().unwrap().index, 2);
     assert_eq!(p.detail(1), "27 HP  ·  Locked");
     assert_eq!(p.title(), "Exits");

@@ -117,6 +117,13 @@ impl Decision {
         self.rank_for(self.selected()?)
     }
     pub fn rank_for(&self, p: &Plan) -> Result<Option<Advice>> {
+        self.rank_with_defiance(p, None)
+    }
+    pub fn rank_with_defiance(
+        &self,
+        p: &Plan,
+        defiance: Option<[u32; 2]>,
+    ) -> Result<Option<Advice>> {
         ensure!(
             self.options.len() <= 32 && self.held.len() <= 512,
             "decision too large"
@@ -154,9 +161,11 @@ impl Decision {
             .filter_map(|&(i, o)| {
                 let (points, reason) = if self.kind == Kind::Door
                     || (self.kind == Kind::Shop
-                        && (o.id.ends_with("Upgrade") || o.id.ends_with("Drop")))
+                        && (o.id.ends_with("Upgrade")
+                            || o.id.contains("Drop")
+                            || o.id.starts_with("StackUpgrade")))
                 {
-                    self.door(p, &o.id)?
+                    self.door(p, &o.id, defiance)?
                 } else {
                     self.boon(p, o)?
                 };
@@ -219,8 +228,35 @@ impl Decision {
         ))
     }
 
-    fn door(&self, p: &Plan, id: &str) -> Option<(i32, String)> {
+    fn door(&self, p: &Plan, id: &str, defiance: Option<[u32; 2]>) -> Option<(i32, String)> {
         let held = &self.held;
+        if id == "LastStandDrop" {
+            let [left, max] = defiance?;
+            return (left < max).then(|| {
+                (
+                    if left == 0 { 155 } else { 86 },
+                    format!("Restore a Death Defiance. You have {left} of {max} left."),
+                )
+            });
+        }
+        if matches!(id, "RoomRewardHealDrop" | "HealBigDrop" | "HealDropRange") {
+            let [hp, max] = self.health?;
+            return (hp < max).then(|| {
+                (
+                    if hp <= max / 3 {
+                        150
+                    } else if hp <= max / 2 {
+                        70
+                    } else {
+                        15
+                    },
+                    format!("Recover health before the next fight. You have {hp}/{max} HP."),
+                )
+            });
+        }
+        if matches!(id, "RoomMoneyDrop" | "MoneyDrop") && self.kind == Kind::Door {
+            return Some((18, "Save gold for Charon’s next shop.".into()));
+        }
         if id.starts_with("MaxHealthDrop") {
             let low = self
                 .health
@@ -234,13 +270,11 @@ impl Decision {
                 (22, "Add a health buffer.".into())
             });
         }
-        if id == "WeaponUpgrade" && !satisfied(held, p.hammers) {
+        if id == "WeaponUpgrade" {
+            let target = p.hammers.iter().find(|h| !has(held, h))?;
             return Some((
-                89,
-                format!(
-                    "Look for {} or another matching Hammer.",
-                    label(p.hammers[0])
-                ),
+                if satisfied(held, p.hammers) { 76 } else { 89 },
+                format!("Look for {} or another matching Hammer.", label(target)),
             ));
         }
         if id.starts_with("StackUpgrade") && satisfied(held, p.goals[0].1) {
@@ -305,9 +339,6 @@ impl Decision {
         }
         if self.kind == Kind::Hammer {
             return None;
-        }
-        if self.kind == Kind::Shop && id.starts_with("MaxHealthDrop") {
-            return self.door(p, id);
         }
         let mut after = held.clone();
         apply(&mut after, o);

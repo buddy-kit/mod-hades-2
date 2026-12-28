@@ -24,12 +24,12 @@ pub struct Prompt {
     pub hint: Option<String>,
 }
 impl Prompt {
-    pub fn evaluate(&mut self, custom: Option<&builds::Build>) {
+    pub fn evaluate(&mut self, custom: Option<&builds::Build>, defiance: Option<[u32; 2]>) {
         let d = &self.decision;
         let Ok(plan) = d.selected() else { return };
         builds::run(plan, custom, |p| {
             self.build = p.name.into();
-            self.best = d.rank_for(p).ok().flatten();
+            self.best = d.rank_with_defiance(p, defiance).ok().flatten();
             self.hint = if self.best.is_none() {
                 self.reroll
                     .and_then(|(rolls, cost)| d.reroll(p, rolls, cost))

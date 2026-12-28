@@ -37,6 +37,9 @@ pub struct Watch {
     last: Option<paths::Source>,
 }
 impl Watch {
+    pub fn predates(&self, start: std::time::SystemTime) -> bool {
+        self.last.as_ref().is_some_and(|s| s.time < start)
+    }
     pub fn poll(&mut self) -> Result<Option<(u32, Profile)>> {
         let dirs = paths::directories();
         let src = paths::newest(&dirs).context("Waiting for a Hades II checkpoint")?;
@@ -152,13 +155,22 @@ fn attach(n: &mut Night, base: &Night) -> bool {
         || n.seconds
             .zip(base.seconds)
             .is_some_and(|(t, s)| t.saturating_add(1) < s)
-        || n.live
-            .as_ref()
-            .is_none_or(|s| (s.picks as usize) < base.screens.len())
+        || n.live.as_ref().is_none_or(|s| {
+            (!base.room_id.is_empty() && base.room_id != s.room)
+                || (s.picks as usize) < base.screens.len()
+                || (s.picks as usize == base.screens.len()
+                    && !s.last_pick.is_empty()
+                    && base
+                        .screens
+                        .last()
+                        .and_then(crate::model::Screen::pick)
+                        .is_some_and(|p| p.id != s.last_pick))
+        })
     {
         return false;
     }
     n.revision = base.revision;
+    n.room_id.clone_from(&base.room_id);
     n.screens.clone_from(&base.screens);
     n.route.clone_from(&base.route);
     n.fear = base.fear;
@@ -188,7 +200,7 @@ pub fn receive(
         .slot
         .filter(|_| snap.night.as_ref().is_some_and(|b| attach(&mut n, b)));
     if let Some(p) = n.live.as_mut().and_then(|s| s.prompt.as_mut()) {
-        p.evaluate(crate::peers::overlay().as_ref());
+        p.evaluate(crate::peers::overlay().as_ref(), n.defiance);
     }
     snap.stream = Some((now, (*n).clone()));
     drop(snap);
@@ -227,6 +239,13 @@ fn exclude_unrelated_and_duplicate_observations() -> Result<()> {
     };
     assert!(!attach(&mut n, &base));
     n.seconds = Some(80);
+    assert!(!attach(
+        &mut n,
+        &Night {
+            room_id: "F_Other".into(),
+            ..base.clone()
+        }
+    ));
     assert!(attach(&mut n, &base));
     rec.event(2, &n)?;
     rec.event(1, &n)?;

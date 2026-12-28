@@ -116,7 +116,7 @@ pub fn parse(line: &str) -> Result<crate::live::Prompt> {
 fn response(line: &str) -> Result<String> {
     let mut prompt = parse(line)?;
     prompt.decision.selected()?;
-    prompt.evaluate(crate::peers::overlay().as_ref());
+    prompt.evaluate(crate::peers::overlay().as_ref(), None);
     Ok(prompt.message())
 }
 fn step(dir: &Path, tick: u64) -> Result<()> {

@@ -81,6 +81,7 @@ pub struct Recorder {
     _lock: File,
     dir: PathBuf,
     active: Option<(u32, PathBuf, Night, usize)>,
+    pending: Option<(u32, Night)>,
 }
 impl Recorder {
     pub fn open(root: &Path) -> Result<Self> {
@@ -105,7 +106,12 @@ impl Recorder {
             _lock: lock,
             dir,
             active: None,
+            pending: None,
         })
+    }
+    // A save already present at launch is context until the game advances.
+    pub fn prime(&mut self, slot: u32, p: &Profile) {
+        self.pending = p.current.clone().map(|n| (slot, n));
     }
     fn close(&mut self) -> Result<()> {
         if let Some((_, path, _, _)) = &self.active {
@@ -144,6 +150,15 @@ impl Recorder {
     }
     #[cfg(any(target_os = "macos", test))]
     pub fn event(&mut self, slot: u32, n: &Night) -> Result<()> {
+        if n.live.is_some()
+            && self
+                .pending
+                .as_ref()
+                .is_some_and(|(s, prev)| *s == slot && prev.number == n.number)
+            && let Some((_, prev)) = self.pending.take()
+        {
+            self.append(slot, &prev)?;
+        }
         if let Some((old, _, prev, _)) = &self.active
             && *old == slot
             && prev.number == n.number
@@ -167,6 +182,19 @@ impl Recorder {
         Ok(())
     }
     pub fn observe(&mut self, slot: u32, p: &Profile) -> Result<()> {
+        if let Some((old, base)) = self.pending.take()
+            && old == slot
+            && let Some(current) = &p.current
+            && base.number == current.number
+        {
+            if current == &base {
+                self.pending = Some((old, base));
+                return Ok(());
+            }
+            if current.depth >= base.depth && current.seconds >= base.seconds {
+                self.append(slot, &base)?;
+            }
+        }
         if let Some((old, _, n, _)) = &self.active
             && (*old != slot || p.current.as_ref().is_none_or(|c| c.number != n.number))
         {
@@ -191,6 +219,25 @@ impl Drop for Recorder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn preexisting_save_alone_never_creates_a_replay() -> Result<()> {
+        let t = tempfile::tempdir()?;
+        let mut r = Recorder::open(t.path())?;
+        let mut p = Profile {
+            current: Some(Night {
+                number: 8,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        r.prime(1, &p);
+        r.observe(1, &p)?;
+        assert_eq!(fs::read_dir(&r.dir)?.count(), 0);
+        p.current.as_mut().unwrap().depth = Some(2);
+        r.observe(1, &p)?;
+        assert_eq!(r.active.as_ref().unwrap().3, 2);
+        Ok(())
+    }
     #[test]
     fn live_to_immutable() -> Result<()> {
         let t = tempfile::tempdir()?;
