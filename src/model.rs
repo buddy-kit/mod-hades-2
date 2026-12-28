@@ -40,6 +40,8 @@ impl Screen {
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Night {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<crate::live::State>,
     pub number: u32,
     pub revision: u32,
     pub weapon: String,
@@ -239,6 +241,7 @@ fn night(number: u32, r: &Value) -> Night {
             .try_fold(0_u32, |sum, v| sum.checked_add(num(v)?))
     });
     Night {
+        live: None,
         health,
         defiance,
         spent_here,

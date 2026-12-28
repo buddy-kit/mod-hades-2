@@ -383,7 +383,7 @@ impl App {
             #[cfg(target_os = "macos")]
             note(
                 ui,
-                "Show build targets and your last recorded choice. Picks appear after the game saves. The panel hides when you switch apps.",
+                "Show live choices and build targets. Buddy uses a temporary script copy for this launch and falls back to saved picks if disconnected.",
             );
             note(
                 ui,

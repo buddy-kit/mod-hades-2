@@ -1,4 +1,4 @@
-//! One newline per observed checkpoint. Completed segments never change.
+//! One newline per checkpoint or observed game event. Completed segments never change.
 use crate::model::{Night, Profile};
 use anyhow::{Context, Result, ensure};
 use buddy_net::recordings::{Library, Live};
@@ -50,6 +50,17 @@ pub fn read(f: &File) -> Result<Vec<Night>> {
         ensure!(
             n.number > 0
                 && n.traits.len() <= 512
+                && n.live
+                    .as_ref()
+                    .and_then(|l| l.prompt.as_ref())
+                    .is_none_or(|p| {
+                        let d = &p.decision;
+                        d.options.len() <= 32
+                            && d.held.len() <= 512
+                            && d.prices.len() <= 32
+                            && p.health_costs.len() <= 32
+                            && p.best.as_ref().is_none_or(|a| a.index < d.options.len())
+                    })
                 && n.screens.len() <= 256
                 && n.screens.iter().all(|s| s.options.len() <= 32)
                 && rows.first().is_none_or(|r| r.number == n.number),
@@ -128,6 +139,30 @@ impl Recorder {
             f.write_all(&row)?;
             let (_, path) = f.keep()?;
             self.active = Some((slot, path, n.clone(), 1));
+        }
+        Ok(())
+    }
+    #[cfg(any(target_os = "macos", test))]
+    pub fn event(&mut self, slot: u32, n: &Night) -> Result<()> {
+        if let Some((old, _, prev, _)) = &self.active
+            && *old == slot
+            && prev.number == n.number
+            && n.live.is_some()
+        {
+            if prev.live == n.live
+                && prev.defiance == n.defiance
+                && prev.spent_total == n.spent_total
+                && prev.depth == n.depth
+                && prev.traits == n.traits
+                && prev.spent_here == n.spent_here
+                && (prev.health == n.health
+                    || n.seconds
+                        .zip(prev.seconds)
+                        .is_some_and(|(t, s)| t.saturating_sub(s) < 10))
+            {
+                return Ok(());
+            }
+            self.append(slot, n)?;
         }
         Ok(())
     }

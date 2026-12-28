@@ -67,7 +67,7 @@ fn visible_game(pid: i32) -> Option<Rect> {
         .max_by(|a, b| a.area().total_cmp(&b.area()))
 }
 
-const SIZE: [f32; 2] = [310., 412.];
+const SIZE: [f32; 2] = [324., 474.];
 
 pub fn wait(mut child: Child, data: Feed) -> Result<ExitStatus> {
     if std::env::var_os("HADES2_HEADLESS").is_some() {
@@ -248,6 +248,29 @@ impl eframe::App for Hud {
                                 ..Default::default()
                             };
                             choices(ui, &n, &s, None);
+                        } else if let Some((_, n)) = data
+                            .stream
+                            .as_ref()
+                            .filter(|(t, _)| t.elapsed() < Duration::from_secs(2))
+                        {
+                            ui.label(
+                                RichText::new(format!(
+                                    "Live   ·   Night {}   ·   Room {}",
+                                    n.number,
+                                    n.depth.unwrap_or_default()
+                                ))
+                                .color(MINT),
+                            );
+                            if let Some(p) = n.live.as_ref().and_then(|v| v.prompt.as_ref()) {
+                                pending(ui, p);
+                            } else {
+                                goals(ui, n, self.build.as_ref());
+                            }
+                        } else if data
+                            .linked
+                            .is_some_and(|t| t.elapsed() < Duration::from_secs(2))
+                        {
+                            ui.label(RichText::new("Bridge connected").color(MINT));
                         } else if let Some(n) = &data.night {
                             ui.label(
                                 RichText::new(format!("Night {}   ·   Checkpoint", n.number))
@@ -322,11 +345,43 @@ fn goals(ui: &mut Ui, n: &Night, build: Option<&builds::Build>) {
             };
             row(ui, id, detail, i == 0);
         }
-        if let Some(pick) = n.screens.last().and_then(Screen::pick) {
+        if let Some(pick) = n
+            .live
+            .as_ref()
+            .map(|s| &s.last_pick)
+            .filter(|s| !s.is_empty())
+        {
+            line(ui);
+            row(ui, pick, "Last pick", false);
+        } else if let Some(pick) = n.screens.last().and_then(Screen::pick) {
             line(ui);
             row(ui, &pick.id, "Last recorded pick", false);
         }
     })
+}
+fn pending(ui: &mut Ui, p: &crate::live::Prompt) {
+    ui.label(RichText::new(p.title()).font(heading(20.)).color(GOLD));
+    let d = &p.decision;
+    let mut info = vec![p.build.clone()];
+    if let Some(g) = d.gold {
+        info.push(format!("{g} gold"));
+    }
+    if let Some((r, c)) = p.reroll {
+        info.push(format!("Reroll {c}/{r}"));
+    }
+    ui.label(RichText::new(info.join("  ·  ")).size(15.).color(MUTED));
+    if let Some(text) = p.best.as_ref().map(|a| &a.reason).or(p.hint.as_ref()) {
+        ui.label(RichText::new(text).size(15.).color(MINT));
+    }
+    let top = p.best.as_ref().map(|a| a.index);
+    for (i, o) in d.options.iter().enumerate() {
+        if i < 5 || top == Some(i) {
+            row(ui, &o.id, &p.detail(i), top == Some(i));
+        }
+    }
+    if d.options.len() > 5 {
+        ui.label(format!("{} items in shop", d.options.len()));
+    }
 }
 fn choices(ui: &mut Ui, n: &Night, s: &Screen, build: Option<&builds::Build>) {
     let best = PLANS.iter().find(|p| p.aspect == n.aspect).and_then(|p| {

@@ -1,0 +1,57 @@
+local before, frames, called = print, {}, 0
+print = function(s) frames[#frames+1] = s end
+draw = function(a,b) called = called+1; return a,nil,b end
+GameState = {CompletedRunsCache=277, Resources={Money=115}}
+CurrentRun = {Hero={Traits={{Name="TorchDetonateAspect"}}, Health=26, MaxHealth=85,
+    LastStands={[3]={}}, MaxLastStands=3, LastStandsUsed=2},
+    CurrentRoom={Name="F_Combat01",LastStandsUsed={First=1,Second=1}}, RunDepthCache=6, GameplayTime=80, NumRerolls=2}
+MapState,ActiveScreens,ScreenAnchors = {}, {}, {}
+local hidden = false
+HasHeroTraitValue = function() return hidden end
+dofile("observer/native.lua")
+assert(frames[1]=="BUDDY2|ready")
+local function sample(expected)
+    local n = called
+    for _=1,4 do
+        local a,b,c = draw("one",2)
+        assert(a=="one" and b==nil and c==2)
+    end
+    assert(called==n+4)
+    local s=frames[#frames]
+    assert(s:sub(-#expected)==expected, s)
+end
+sample("26/85|1/3|2|2|115|2|0||TorchDetonateAspect|none")
+local loot = {Name="DemeterUpgrade",UpgradeOptions={{ItemName="DemeterWeaponBoon"},{ItemName="DemeterManaBoon"}}}
+local c = {RerollButton={OnPressedFunctionName="AttemptPanelReroll",Cost=1}}
+for i,opt in ipairs(loot.UpgradeOptions) do
+    c["PurchaseButton"..i]={LootData=loot,Data={Name=opt.ItemName,Rarity="Common"}}
+end
+local menu = {Name="UpgradeChoice", Components=c, BlockedIndexes={2}}
+ActiveScreens.UpgradeChoice, ScreenAnchors.ChoiceScreen = menu,menu
+sample("|boon|roll,2,1|DemeterWeaponBoon,Common,,0|DemeterManaBoon,Common,,1")
+loot.Name="WeaponUpgrade"
+sample("|hammer|DemeterWeaponBoon,Common,,0|DemeterManaBoon,Common,,1")
+loot.Name="StackUpgrade"
+sample("|pom|DemeterWeaponBoon,Common,,0|DemeterManaBoon,Common,,1")
+c.PurchaseButton1=nil
+sample("|none")
+ActiveScreens, ScreenAnchors = {}, {}
+CurrentRun.LootChoiceHistory={{UpgradeChoices={{Name="DemeterWeaponBoon",Chosen="true"}}}}
+sample("|1|DemeterWeaponBoon|TorchDetonateAspect|none")
+MapState.OfferedExitDoors={
+    {ReadyToUse=true,Name="SecretDoor",HealthCost=27},
+    {ReadyToUse=true,Room={ChosenRewardType="RoomMoneyDrop"},RewardPreviewIconIds={12}},
+    {ReadyToUse=true,Room={ChosenRewardType="WeaponUpgrade"},RewardPreviewIconIds={14}}}
+sample("|door|RoomMoneyDrop,,,0,|TrialUpgrade,,,1,27|WeaponUpgrade,,,0,")
+MapState.OfferedExitDoors[3].Room.HideRewardPreview=true
+sample("|door|Hidden,,,0,|RoomMoneyDrop,,,0,|TrialUpgrade,,,1,27")
+hidden=true
+sample("|none")
+CurrentRun.CurrentRoom.Store={SpawnedStoreItems={{ObjectId=9},{ObjectId=10}}}
+LootObjects={[9]={Name="ZeusUpgrade",ResourceCosts={Money=100}},[10]={Name="HermesUpgrade",ResourceCosts={Money=90,Other=1}}}
+sample("|shop|gold,115|ZeusUpgrade,,,0,100")
+LootObjects[9].Purchased=true
+sample("|none")
+CurrentRun=nil
+sample("|idle")
+before("Native observer passed")

@@ -13,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-fn response(line: &str) -> Result<String> {
+pub fn parse(line: &str) -> Result<crate::live::Prompt> {
     let mut fields = line.split('|');
     ensure!(fields.next() == Some("1"), "unknown wire version");
     let _revision = fields.next().context("missing revision")?.parse::<u64>()?;
@@ -37,10 +37,11 @@ fn response(line: &str) -> Result<String> {
         .map(String::from)
         .collect();
     let mut matches = PLANS.iter().filter(|p| held.iter().any(|k| k == p.aspect));
-    let p = matches.next().context("no matching aspect")?;
+    let p = matches.next();
     ensure!(matches.next().is_none(), "ambiguous aspect");
     let mut options = Vec::new();
     let mut prices = Vec::new();
+    let mut health_costs = Vec::new();
     let mut gold = None;
     let mut reroll = None;
     for row in fields {
@@ -56,11 +57,28 @@ fn response(line: &str) -> Result<String> {
             }
             _ => (),
         }
-        let count = if kind == Kind::Shop { 5 } else { 4 };
+        let count = if kind == Kind::Shop || (kind == Kind::Door && values.len() == 5) {
+            5
+        } else {
+            4
+        };
         ensure!(
             values.len() == count && matches!(values[3], "0" | "1"),
             "bad offer"
         );
+        ensure!(
+            !values[0].is_empty() && options.len() < 32,
+            "invalid options"
+        );
+        if kind == Kind::Door {
+            health_costs.push(
+                values
+                    .get(4)
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.parse())
+                    .transpose()?,
+            );
+        }
         if kind == Kind::Shop {
             prices.push(values[4].parse()?);
         }
@@ -74,7 +92,7 @@ fn response(line: &str) -> Result<String> {
     }
     let origination = held.iter().any(|s| s == "EffectVulnerabilityMetaUpgrade");
     let d = Decision {
-        plan: p.key.into(),
+        plan: p.map_or("", |p| p.key).into(),
         kind,
         health,
         gold,
@@ -84,18 +102,22 @@ fn response(line: &str) -> Result<String> {
         options,
         ..Default::default()
     };
-    let picked = crate::peers::overlay();
-    crate::builds::run(p, picked.as_ref(), |p| {
-        let Some(a) = d.rank_for(p)? else {
-            if let Some((rolls, cost)) = reroll
-                && let Some(s) = d.reroll(p, rolls, cost)
-            {
-                return Ok(format!("{}   /   Reroll\n{s}", p.name));
-            }
-            return Ok(String::new());
-        };
-        Ok(format!("{}   /   {}\n{}", p.name, a.title, a.reason))
+    ensure!(
+        !d.options.is_empty() && d.held.len() <= 512,
+        "invalid decision"
+    );
+    Ok(crate::live::Prompt {
+        decision: d,
+        reroll,
+        health_costs,
+        ..Default::default()
     })
+}
+fn response(line: &str) -> Result<String> {
+    let mut prompt = parse(line)?;
+    prompt.decision.selected()?;
+    prompt.evaluate(crate::peers::overlay().as_ref());
+    Ok(prompt.message())
 }
 fn step(dir: &Path, tick: u64) -> Result<()> {
     let mut line = String::new();

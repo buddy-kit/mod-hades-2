@@ -247,6 +247,18 @@ pub fn desktop() -> Option<Worker> {
     (!managed()).then(|| background(true, Default::default()))
 }
 pub fn background(sync: bool, feed: crate::collector::Feed) -> Worker {
+    watch(
+        sync,
+        feed,
+        #[cfg(target_os = "macos")]
+        None,
+    )
+}
+pub fn watch(
+    sync: bool,
+    feed: crate::collector::Feed,
+    #[cfg(target_os = "macos")] events: Option<std::sync::mpsc::Receiver<crate::live::Update>>,
+) -> Worker {
     let (tx, rx) = std::sync::mpsc::channel::<()>();
     let job = thread::spawn(move || {
         let Ok(root) = paths::data() else { return };
@@ -274,13 +286,36 @@ pub fn background(sync: bool, feed: crate::collector::Feed) -> Worker {
                 }
                 Err(_) => {
                     watch = crate::collector::Watch::default();
-                    *feed.lock().unwrap() = Default::default();
+                    feed.lock().unwrap().observe(0, None);
                 }
                 _ => (),
             }
-            if let Err(std::sync::mpsc::RecvTimeoutError::Disconnected) =
-                rx.recv_timeout(Duration::from_millis(750))
-            {
+            let until = std::time::Instant::now() + Duration::from_millis(750);
+            let stop = loop {
+                #[cfg(target_os = "macos")]
+                if let Some(events) = &events {
+                    for update in events.try_iter().take(32) {
+                        crate::collector::receive(&feed, recorder.as_mut(), update);
+                    }
+                }
+                let wait = until.saturating_duration_since(std::time::Instant::now());
+                if wait.is_zero() {
+                    break false;
+                }
+                #[cfg(target_os = "macos")]
+                let wait = if events.is_some() {
+                    wait.min(Duration::from_millis(65))
+                } else {
+                    wait
+                };
+                if rx
+                    .recv_timeout(wait)
+                    .is_err_and(|e| e == std::sync::mpsc::RecvTimeoutError::Disconnected)
+                {
+                    break true;
+                }
+            };
+            if stop {
                 if let Some(rec) = &mut recorder
                     && let Ok(Some((slot, p))) = watch.poll()
                 {

@@ -1,0 +1,147 @@
+-- Appended only to the per-launch script copy. No file I/O or gameplay actions.
+do
+local function id(value)
+    if type(value) == "string" and #value <= 100 and value:match("^[%w_]+$") then return value end
+    return ""
+end
+
+local function number(n)
+    if type(n) ~= "number" then return "" end
+    return tostring(math.max(0, math.floor(n)))
+end
+
+local function menu(screen, run)
+    local c = screen.Components
+    local loot = c and c.PurchaseButton1 and c.PurchaseButton1.LootData
+    if not loot or not loot.UpgradeOptions then return end
+    local kind = "boon"
+    if loot.Name == "WeaponUpgrade" then kind = "hammer"
+    elseif id(loot.Name):match("^StackUpgrade") then kind = "pom" end
+    local rows, blocked = {kind}, {}
+    local btn = c.RerollButton
+    if kind == "boon" and btn and btn.OnPressedFunctionName == "AttemptPanelReroll"
+        and run.NumRerolls and btn.Cost and btn.Cost > 0 then
+        rows[#rows+1] = "roll," .. number(run.NumRerolls) .. "," .. number(math.ceil(btn.Cost))
+    end
+    for _, index in pairs(screen.BlockedIndexes or {}) do blocked[index] = true end
+    if #loot.UpgradeOptions < 1 or #loot.UpgradeOptions > 8 then return end
+    for i, opt in ipairs(loot.UpgradeOptions) do
+        local button = c["PurchaseButton" .. i]
+        if not button or button.LootData ~= loot or not button.Data then return end
+        local data = button.Data
+        local name = id(data.Name or opt.ItemName)
+        if name == "" or opt.SecondaryItemName then return end
+        rows[#rows+1] = table.concat({name, id(data.Rarity or opt.Rarity),
+            id(data.TraitToReplace or opt.TraitToReplace), (opt.Blocked or blocked[i]) and "1" or "0"}, ",")
+    end
+    return table.concat(rows, "|")
+end
+
+local function shop(room, gold)
+    local items = room.Store and room.Store.SpawnedStoreItems
+    if not items or gold == "" then return end
+    local rows = {}
+    for _, item in pairs(items) do
+        local key = item.ObjectId
+        local obj = (LootObjects or {})[key] or (MapState.ActiveObstacles or {})[key]
+            or (MapState.ActiveConsumables or {})[key]
+        local costs = obj and (obj.ResourceCosts or item.ResourceCosts)
+        local price = costs and costs.Money
+        local name = obj and id(obj.Name)
+        if name and name ~= "" and type(price) == "number" and price >= 0
+            and not obj.Unavailable and not obj.Locked and not obj.Purchased then
+            local onlyGold = true
+            for currency in pairs(costs) do
+                if currency ~= "Money" then onlyGold = false end
+            end
+            if onlyGold then
+                if name == "WeaponUpgradeDrop" then name = "WeaponUpgrade" end
+                rows[#rows+1] = name .. ",,,0," .. number(math.ceil(price))
+            end
+        end
+    end
+    if #rows == 0 or #rows > 12 then return end
+    table.sort(rows)
+    return "shop|gold," .. gold .. "|" .. table.concat(rows, "|")
+end
+
+local function exits(run)
+    if not HasHeroTraitValue or HasHeroTraitValue("HiddenRoomReward") then return end
+    local rows = {}
+    for _, door in pairs(MapState.OfferedExitDoors or {}) do
+        if door.ReadyToUse and not door.Locked and not door.Unavailable then
+            local room = door.Room
+            local cost = door.HealthCost
+            local blocked = cost and run.Hero.Health <= cost
+            local reward = "Hidden"
+            if door.Name == "SecretDoor" then
+                reward = "TrialUpgrade"
+            elseif room and not (room.HideRewardPreview or door.HideRewardPreview
+                or room.RewardPreviewOverride or room.CageRewards)
+                and door.RewardPreviewIconIds and #door.RewardPreviewIconIds == 1 then
+                reward = id(room.ChosenRewardType)
+                if reward == "Boon" then reward = id(room.ForceLootName) end
+                if reward == "" or reward == "Devotion" then reward = "Hidden" end
+            end
+            rows[#rows+1] = reward .. ",,," .. (blocked and "1" or "0") .. "," .. number(cost)
+        end
+    end
+    if #rows == 0 or #rows > 8 then return end
+    table.sort(rows)
+    return "door|" .. table.concat(rows, "|")
+end
+
+local function snapshot()
+    local run = CurrentRun
+    local hero, room = run and run.Hero, run and run.CurrentRoom
+    if not hero or not room or not run.RunDepthCache or hero.IsDead or run.Cleared
+        or not GameState or not MapState or room.RoomSetName == "Hub" then return "idle" end
+    local held, left, used = {}, 0, 0
+    for _, trait in pairs(hero.Traits or {}) do
+        if type(trait) == "table" and id(trait.Name) ~= "" then held[#held+1] = trait.Name end
+    end
+    table.sort(held)
+    for _ in pairs(hero.LastStands or {}) do left = left + 1 end
+    for _, n in pairs(room.LastStandsUsed or {}) do used = used + n end
+    local history = run.LootChoiceHistory or {}
+    local pick = ""
+    if history[#history] then
+        for _, choice in pairs(history[#history].UpgradeChoices or {}) do
+            if tostring(choice.Chosen) == "true" then pick = id(choice.Name) end
+        end
+    end
+    local gold = number(GameState.Resources and GameState.Resources.Money or 0)
+    local screen = ScreenAnchors and ScreenAnchors.ChoiceScreen
+    local offer
+    if screen then
+        if ActiveScreens and ActiveScreens[screen.Name] == screen then offer = menu(screen, run) end
+    elseif not next(ActiveScreens or {}) then
+        offer = shop(room, gold) or exits(run)
+    end
+    return table.concat({number((GameState.CompletedRunsCache or #(GameState.RunHistory or {}))+1),
+        id(room.Name), number(run.RunDepthCache), number(run.GameplayTime),
+        number(hero.Health).."/"..number(hero.MaxHealth), number(left).."/"..number(hero.MaxLastStands),
+        number(hero.LastStandsUsed), number(used), gold, number(run.NumRerolls),
+        number(#history), pick, table.concat(held, ","), offer or "none"}, "|")
+end
+
+local original, frame, last, warned = draw, 0
+local function observe()
+    local value = snapshot()
+    if value ~= last or frame >= 24 then
+        print("BUDDY2|" .. value)
+        last, frame = value, 0
+    end
+end
+if type(original) == "function" and type(pcall) == "function" and type(print) == "function" then
+    draw = function(...)
+        frame = frame + 1
+        if frame % 4 == 0 and not pcall(observe) and not warned then
+            warned = true
+            pcall(print, "BUDDY2|error")
+        end
+        return original(...)
+    end
+    pcall(print, "BUDDY2|ready")
+end
+end

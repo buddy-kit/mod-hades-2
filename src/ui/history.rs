@@ -107,6 +107,39 @@ impl App {
             }
         });
         line(ui);
+        if let Some(live) = &n.live {
+            ui.horizontal_wrapped(|ui| {
+                if let Some(g) = live.gold {
+                    ui.label(format!("{g} gold"));
+                }
+                if let Some(r) = live.rolls {
+                    ui.label(format!("Rerolls  {r}"));
+                }
+                if !live.last_pick.is_empty() {
+                    ui.label(format!("Last pick  ·  {}", label(&live.last_pick)));
+                }
+            });
+            if let Some(p) = &live.prompt {
+                ui.label(RichText::new(p.title()).font(heading(21.)).color(GOLD));
+                if !p.build.is_empty() {
+                    ui.label(format!("Recorded advice  ·  {}", p.build));
+                }
+                for (i, o) in p.decision.options.iter().enumerate() {
+                    let top = p.best.as_ref().is_some_and(|a| a.index == i);
+                    let color = if top { MINT } else { IVORY };
+                    ui.horizontal_wrapped(|ui| {
+                        let (r, _) = ui.allocate_exact_size(Vec2::splat(35.), Sense::hover());
+                        icon(ui, &o.id, r, color);
+                        ui.label(RichText::new(label(&o.id)).font(bold(17.)).color(color));
+                        ui.label(RichText::new(p.detail(i)).color(MUTED));
+                    });
+                }
+                if let Some(text) = p.best.as_ref().map(|v| &v.reason).or(p.hint.as_ref()) {
+                    ui.label(RichText::new(text).color(MINT));
+                }
+                line(ui);
+            }
+        }
         if !n.screens.is_empty() {
             ui.label(
                 RichText::new("Recorded choices")
