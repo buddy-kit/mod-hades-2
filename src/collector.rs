@@ -188,7 +188,7 @@ pub fn receive(
         .slot
         .filter(|_| snap.night.as_ref().is_some_and(|b| attach(&mut n, b)));
     if let Some(p) = n.live.as_mut().and_then(|s| s.prompt.as_mut()) {
-        p.evaluate(crate::peers::overlay().as_ref());
+        p.evaluate(crate::peers::overlay().as_ref(), n.defiance);
     }
     snap.stream = Some((now, (*n).clone()));
     drop(snap);

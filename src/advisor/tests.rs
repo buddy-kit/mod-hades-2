@@ -187,3 +187,39 @@ fn moros_gives_the_orbit_more_time() {
     d.options[2].blocked = true;
     assert_ne!(pick(&d), Some(2));
 }
+#[test]
+fn moros_second_hammer_and_survival_budget() {
+    let mut d = decision(
+        "moros",
+        Kind::Door,
+        &["TorchSpecialImpactTrait"],
+        &["RoomMoneyDrop", "TrialUpgrade", "WeaponUpgrade"],
+    );
+    assert_eq!(pick(&d), Some(2));
+    assert!(d.rank().unwrap().unwrap().reason.contains("Hidden Helix"));
+    d.options[2].blocked = true;
+    assert_eq!(pick(&d), Some(0));
+    let mut d = decision(
+        "moros",
+        Kind::Shop,
+        &[],
+        &["HeraUpgrade", "LastStandDrop", "RoomRewardHealDrop"],
+    );
+    let rank = |d: &Decision, left: u32| {
+        d.rank_with_defiance(d.selected().unwrap(), Some([left, 3]))
+            .unwrap()
+            .map(|a| a.index)
+    };
+    d.health = Some([26, 85]);
+    d.prices = vec![150, 200, 50];
+    d.gold = Some(240);
+    assert_eq!(rank(&d, 0), Some(1));
+    assert_eq!(rank(&d, 1), Some(2));
+    d.gold = Some(115);
+    assert_eq!(rank(&d, 0), Some(2));
+    d.health = Some([85, 85]);
+    assert_eq!(rank(&d, 3), None);
+    d.gold = Some(240);
+    assert_eq!(rank(&d, 3), Some(0));
+    assert_eq!(pick(&d), Some(0));
+}

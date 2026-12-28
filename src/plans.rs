@@ -752,6 +752,13 @@ pub fn label(id: &str) -> String {
 
         "TrialUpgrade" => "Chaos",
         "HermesUpgrade" => "Hermes",
+        "Hidden" => "Hidden reward",
+        "LastStandDrop" => "Death Defiance",
+        "HealBigDrop" => "Large heal",
+        "RoomRewardHealDrop" | "HealDropRange" => "Healing",
+        "MaxHealthDropBig" => "Large Centaur Heart",
+        "MaxManaDropBig" => "Large Soul Tonic",
+        "StackUpgradeBig" => "Large Pom of Power",
         "RoomMoneyDrop" => "Gold",
         "HadesAndPersephoneKeepsake" => "Jeweled Pom",
         "RarifyKeepsake" => "Calling Card",
