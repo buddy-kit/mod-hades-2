@@ -49,7 +49,7 @@ local function shop(room, gold)
         local price = costs and costs.Money
         local name = obj and id(obj.Name)
         if name and name ~= "" and type(price) == "number" and price >= 0
-            and not obj.Unavailable and not obj.Locked and not obj.Purchased then
+            and not obj.HealthCost and not obj.Unavailable and not obj.Locked and not obj.Purchased then
             local onlyGold = true
             for currency in pairs(costs) do
                 if currency ~= "Money" then onlyGold = false end
@@ -77,7 +77,7 @@ local function exits(run)
             if door.Name == "SecretDoor" then
                 reward = "TrialUpgrade"
             elseif room and not (room.HideRewardPreview or door.HideRewardPreview
-                or room.RewardPreviewOverride or room.CageRewards)
+                or room.NextRoomSet or room.RewardPreviewOverride or room.CageRewards)
                 and door.RewardPreviewIconIds and #door.RewardPreviewIconIds == 1 then
                 reward = id(room.ChosenRewardType)
                 if reward == "Boon" then reward = id(room.ForceLootName) end
