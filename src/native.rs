@@ -2,10 +2,10 @@
 use crate::{live, paths};
 use anyhow::{Context, Result, ensure};
 use std::{
-    ffi::OsString,
+    ffi::{CString, OsString},
     fs,
     io::{BufReader, Write},
-    os::unix::fs::symlink,
+    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::mpsc::SyncSender,
@@ -78,6 +78,37 @@ fn relative(from: &Path, to: &Path) -> PathBuf {
     path
 }
 
+// Cocoa directory enumeration skips linked roots. Clone regular files only so
+// unsupported volumes fail back to the original game without a full copy.
+fn clone_resources(content: &Path, dest: &Path, sub: &Path) -> Result<()> {
+    fs::create_dir(dest.join(sub))?;
+    for entry in fs::read_dir(content.join(sub))? {
+        let entry = entry?;
+        let relative = sub.join(entry.file_name());
+        if relative == Path::new("Scripts/RoomLogic.lua") {
+            continue;
+        }
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            clone_resources(content, dest, &relative)?;
+        } else {
+            ensure!(
+                kind.is_file(),
+                "unsupported content entry {}",
+                relative.display()
+            );
+            let from = CString::new(entry.path().as_os_str().as_bytes())?;
+            let to = CString::new(dest.join(&relative).as_os_str().as_bytes())?;
+            // SAFETY: Both NUL-terminated paths live through this synchronous call.
+            if unsafe { libc::clonefile(from.as_ptr(), to.as_ptr(), 0) } != 0 {
+                return Err(std::io::Error::last_os_error())
+                    .with_context(|| format!("cloning {}", relative.display()));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn stage(content: &Path, base: &Path) -> Result<tempfile::TempDir> {
     let src = content.join("Scripts/RoomLogic.lua");
     ensure!(src.metadata()?.len() < 2_000_000, "unexpected script size");
@@ -92,15 +123,13 @@ fn stage(content: &Path, base: &Path) -> Result<tempfile::TempDir> {
         .prefix("launch-")
         .tempdir_in(base)?;
     let dest = dir.path().join("Content");
-    fs::create_dir_all(dest.join("Scripts"))?;
-    for (sub, omit) in [("", "Scripts"), ("Scripts", "RoomLogic.lua")] {
-        for entry in fs::read_dir(content.join(sub))? {
-            let entry = entry?;
-            if entry.file_name() != omit {
-                symlink(entry.path(), dest.join(sub).join(entry.file_name()))?;
-            }
-        }
-    }
+    ensure!(
+        !dir.path()
+            .canonicalize()?
+            .starts_with(content.canonicalize()?),
+        "launch directory inside game content"
+    );
+    clone_resources(content, &dest, Path::new(""))?;
     let mut file = fs::File::create_new(dest.join("Scripts/RoomLogic.lua"))?;
     file.write_all(text.as_bytes())?;
     writeln!(file, "\n{}", include_str!("../observer/native.lua"))?;
@@ -113,7 +142,8 @@ fn isolated_copy_is_removed_without_touching_game() -> Result<()> {
     let dir = root.path().join("game/Content");
     let scripts = dir.join("Scripts");
     fs::create_dir_all(&scripts)?;
-    fs::create_dir(dir.join("Packages"))?;
+    fs::create_dir(dir.join("Maps"))?;
+    fs::write(dir.join("Maps/Hub_Main.map"), "map")?;
     let original = "function StartRoom() end\nfunction AssignRoomToExitDoor() end";
     let path = scripts.join("RoomLogic.lua");
     fs::write(&path, original)?;
@@ -121,8 +151,13 @@ fn isolated_copy_is_removed_without_touching_game() -> Result<()> {
     let session = stage(&dir, root.path())?;
     let tmp = session.path().to_owned();
     assert!(fs::read_to_string(tmp.join("Content/Scripts/RoomLogic.lua"))?.contains("BUDDY2|"));
-    assert!(tmp.join("Content/Scripts/Main.lua").is_symlink());
-    assert!(tmp.join("Content/Packages").is_symlink());
+    let maps = tmp.join("Content/Maps");
+    assert!(maps.is_dir() && !maps.is_symlink());
+    let map = maps.join("Hub_Main.map");
+    assert_eq!(fs::read_to_string(&map)?, "map");
+    assert!(!map.is_symlink());
+    fs::write(map, "private")?;
+    assert_eq!(fs::read_to_string(dir.join("Maps/Hub_Main.map"))?, "map");
     assert_eq!(
         scripts.join(relative(&scripts, &tmp)).canonicalize()?,
         tmp.canonicalize()?

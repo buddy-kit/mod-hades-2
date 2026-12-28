@@ -21,6 +21,15 @@ local function sample(expected)
     assert(s:sub(-#expected)==expected, s)
 end
 sample("26/85|1/3|2|2|115|2|0||TorchDetonateAspect|none")
+CurrentHubRoom={Name="Hub_PreRun"}
+sample("|idle")
+CurrentHubRoom=nil
+sample("|none")
+HubRoomData={Hub_Main={}}
+CurrentRun.CurrentRoom.Name="Hub_Main"
+sample("|idle")
+CurrentRun.CurrentRoom.Name="F_Combat01"
+sample("|none")
 local loot = {Name="DemeterUpgrade",UpgradeOptions={{ItemName="DemeterWeaponBoon"},{ItemName="DemeterManaBoon"}}}
 local c = {RerollButton={OnPressedFunctionName="AttemptPanelReroll",Cost=1}}
 for i,opt in ipairs(loot.UpgradeOptions) do

@@ -82,11 +82,24 @@ pub struct Snapshot {
     pub review: Option<Instant>,
     #[cfg(target_os = "macos")]
     pub stream: Option<(Instant, Night)>,
-    #[cfg(target_os = "macos")]
-    pub linked: Option<Instant>,
+    pub checkpoint_active: bool,
 }
 impl Snapshot {
-    pub fn observe(&mut self, slot: u32, night: Option<Night>) {
+    pub fn checkpoint(&self) -> Option<&Night> {
+        self.night.as_ref().filter(|_| self.checkpoint_active)
+    }
+    #[cfg(target_os = "macos")]
+    pub fn hud(&self, native: bool) -> Option<&Night> {
+        if !native {
+            return self.checkpoint();
+        }
+        self.stream
+            .as_ref()
+            .filter(|(t, _)| t.elapsed() < std::time::Duration::from_secs(2))
+            .map(|(_, n)| n)
+    }
+    pub fn observe(&mut self, slot: u32, night: Option<Night>, active: bool) {
+        self.checkpoint_active = active;
         let prior = self.night.as_ref();
         let same =
             self.slot == Some(slot) && prior.map(|n| n.number) == night.as_ref().map(|n| n.number);
@@ -134,15 +147,15 @@ fn review_requires_fresh_pick_on_same_night() {
         }],
     };
     n.screens.push(s.clone());
-    snap.observe(1, Some(n.clone()));
+    snap.observe(1, Some(n.clone()), true);
     assert!(snap.review.is_none());
     n.screens.push(s);
-    snap.observe(1, Some(n.clone()));
+    snap.observe(1, Some(n.clone()), true);
     assert!(snap.review.is_some());
-    snap.observe(2, Some(n.clone()));
+    snap.observe(2, Some(n.clone()), true);
     assert!(snap.review.is_none());
     n.outcome = "Defeat".into();
-    snap.observe(2, Some(n));
+    snap.observe(2, Some(n), true);
     assert!(snap.night.is_none());
 }
 #[cfg(any(test, target_os = "macos"))]
@@ -191,7 +204,6 @@ pub fn receive(
 ) {
     let now = Instant::now();
     let mut snap = feed.lock().unwrap();
-    snap.linked = Some(now);
     let crate::live::Update::Frame(mut n) = update else {
         snap.stream = None;
         return;
@@ -265,4 +277,53 @@ fn exclude_unrelated_and_duplicate_observations() -> Result<()> {
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[2].spent_here, Some(2));
     Ok(())
+}
+
+#[test]
+fn existing_save_is_context_only_until_play() {
+    let mut snap = Snapshot::default();
+    let saved = Night {
+        number: 278,
+        outcome: "Checkpoint".into(),
+        ..Default::default()
+    };
+    snap.observe(1, Some(saved.clone()), false);
+    assert!(snap.checkpoint().is_none());
+    assert_eq!(snap.night.as_ref(), Some(&saved));
+    snap.observe(1, Some(saved.clone()), true);
+    assert_eq!(snap.checkpoint(), Some(&saved));
+    snap.observe(1, None, true);
+    assert!(snap.checkpoint().is_none());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn native_overlay_never_falls_back_to_save_when_idle_or_stale() {
+    let feed = Feed::default();
+    let saved = Night {
+        number: 278,
+        outcome: "Checkpoint".into(),
+        ..Default::default()
+    };
+    feed.lock().unwrap().observe(1, Some(saved), true);
+    assert!(feed.lock().unwrap().hud(true).is_none());
+    let run = Night {
+        number: 279,
+        live: Some(crate::live::State::default()),
+        ..Default::default()
+    };
+    receive(
+        &feed,
+        None,
+        crate::live::Update::Frame(Box::new(run.clone())),
+    );
+    {
+        let mut data = feed.lock().unwrap();
+        assert_eq!(data.hud(true), Some(&run));
+        data.stream.as_mut().unwrap().0 -= std::time::Duration::from_secs(3);
+        assert!(data.hud(true).is_none());
+    }
+    receive(&feed, None, crate::live::Update::Frame(Box::new(run)));
+    receive(&feed, None, crate::live::Update::Clear);
+    assert!(feed.lock().unwrap().hud(true).is_none());
 }

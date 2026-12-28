@@ -1,6 +1,6 @@
 [package]
 name = "hades2-buddy"
-version = "0.1.0-alpha.12"
+version = "0.1.0-alpha.13"
 edition = "2024"
 publish = false
 
@@ -28,6 +28,7 @@ libloading = "0.8"
 x11rb = {version="0.13", features=["shape"]}
 [target.'cfg(target_os = "macos")'.dependencies]
 core-text = "21"
+libc = "0.2"
 winit = {version = "0.30", default-features = false}
 eframe = {version = "=0.33.3", default-features = false, features = ["default_fonts", "glow"]}
 objc2 = "0.6"

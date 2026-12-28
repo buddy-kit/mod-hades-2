@@ -94,7 +94,8 @@ end
 local function snapshot()
     local run = CurrentRun
     local hero, room = run and run.Hero, run and run.CurrentRoom
-    if not hero or not room or not run.RunDepthCache or hero.IsDead or run.Cleared
+    if CurrentHubRoom or not hero or not room or not run.RunDepthCache or hero.IsDead or run.Cleared
+        or (HubRoomData and HubRoomData[room.Name])
         or not GameState or not MapState or room.RoomSetName == "Hub" then return "idle" end
     local held, left, used = {}, 0, 0
     for _, trait in pairs(hero.Traits or {}) do

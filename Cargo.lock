@@ -1571,7 +1571,7 @@ dependencies = [
 
 [[package]]
 name = "hades2-buddy"
-version = "0.1.0-alpha.12"
+version = "0.1.0-alpha.13"
 dependencies = [
  "ab_glyph",
  "adler2",
@@ -1584,6 +1584,7 @@ dependencies = [
  "eframe",
  "egui",
  "iroh",
+ "libc",
  "libloading",
  "lz4_flex",
  "objc2 0.6.5",
