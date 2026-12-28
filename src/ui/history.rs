@@ -162,25 +162,42 @@ impl App {
                     );
                 }
             });
-            let s = &n.screens[self.screen.min(n.screens.len() - 1)];
+            let index = self.screen.min(n.screens.len() - 1);
+            let s = &n.screens[index];
+            let recorded = self.connections.prior_menu(index, s);
             let pick = s.pick();
             let plan = PLANS.iter().find(|p| p.aspect == n.aspect);
-            let best = plan.and_then(|p| {
-                let mut d = Decision {
-                    plan: p.key.into(),
-                    kind: kind(&s.giver),
-                    options: s.options.clone(),
-                    ..Default::default()
-                };
-                for screen in n.screens.iter().take(self.screen) {
-                    if let Some(o) = screen.pick() {
-                        apply(&mut d.held, o)
+            let best = if let Some(menu) = recorded {
+                menu.best.clone()
+            } else {
+                plan.and_then(|p| {
+                    let mut d = Decision {
+                        plan: p.key.into(),
+                        kind: kind(&s.giver),
+                        options: s.options.clone(),
+                        ..Default::default()
+                    };
+                    for screen in n.screens.iter().take(index) {
+                        if let Some(o) = screen.pick() {
+                            apply(&mut d.held, o)
+                        }
                     }
-                }
-                crate::builds::run(p, self.editor.book.selected(), |plan| {
-                    d.rank_for(plan).ok().flatten()
+                    crate::builds::run(p, self.editor.book.selected(), |plan| {
+                        d.rank_for(plan).ok().flatten()
+                    })
                 })
-            });
+            };
+            let build = recorded
+                .map(|p| p.build.as_str())
+                .or_else(|| {
+                    self.editor
+                        .book
+                        .selected()
+                        .filter(|x| x.aspect == n.aspect)
+                        .map(|b| b.name.as_str())
+                })
+                .or_else(|| plan.map(|p| p.name))
+                .unwrap_or_default();
             if let Some(room) = s.room {
                 ui.label(RichText::new(format!("Location {room}")).color(MUTED));
             }
@@ -208,20 +225,17 @@ impl App {
                                 ui.label(RichText::new("Picked").color(MINT));
                             }
                         });
+                        if let Some(value) = recorded
+                            .and_then(|p| p.estimates.get(i))
+                            .filter(|v| !v.is_empty())
+                        {
+                            ui.label(RichText::new(value).color(LILAC));
+                        }
                         if let Some(b) = &best
                             && b.index == i
                         {
                             ui.label(
-                                RichText::new(format!(
-                                    "{}   ·   {}",
-                                    self.editor
-                                        .book
-                                        .selected()
-                                        .filter(|x| x.aspect == n.aspect)
-                                        .map_or(plan.unwrap().name, |b| b.name.as_str()),
-                                    b.reason
-                                ))
-                                .color(GOLD),
+                                RichText::new(format!("{}   ·   {}", build, b.reason)).color(GOLD),
                             );
                         }
                     });
@@ -229,7 +243,12 @@ impl App {
             if pick.is_none() {
                 ui.label("The checkpoint does not identify a single pick.");
             }
-            ui.label(RichText::new("Replay uses earlier recorded picks only. Unrecorded changes and rerolls are unknown.").size(14.).color(MUTED));
+            let note = if recorded.is_some() {
+                "Advice as recorded before the pick."
+            } else {
+                "Build preview based on earlier picks. The original menu was unavailable."
+            };
+            ui.label(RichText::new(note).size(14.).color(MUTED));
             line(ui);
         } else {
             ui.label("Only a summary survives for this night.");

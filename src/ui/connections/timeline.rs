@@ -111,6 +111,34 @@ fn positions(rows: &[Night]) -> Vec<f32> {
 }
 
 impl Connections {
+    pub(crate) fn prior_menu(&self, index: usize, screen: &Screen) -> Option<&crate::live::Prompt> {
+        if self.save_history || self.active.is_none() {
+            return None;
+        }
+        let depth = screen.room?;
+        let menu = self
+            .frames
+            .get(..=self.index())?
+            .iter()
+            .rev()
+            .find_map(|frame| {
+                let live = frame.live.as_ref()?;
+                let p = live.prompt.as_ref()?;
+                (frame.depth == Some(depth)
+                    && live.picks as usize == index
+                    && p.decision.kind == crate::replay::kind(&screen.giver))
+                .then_some(p)
+            })?;
+        let rows = &menu.decision.options;
+        (rows.len() == screen.options.len()
+            && rows.iter().zip(&screen.options).all(|(a, b)| {
+                a.id == b.id
+                    && a.rarity == b.rarity
+                    && a.replaces == b.replaces
+                    && a.blocked == b.blocked
+            }))
+        .then_some(menu)
+    }
     pub(crate) fn room_damage(&self) -> Option<(f64, Option<f64>)> {
         if self.active.is_none() || self.save_history {
             return None;
@@ -525,4 +553,38 @@ mod tests {
             assert!(!frame.shapes.is_empty());
         }
     }
+}
+
+#[test]
+fn recorded_menu_requires_prior_matching_rows() {
+    let (p, _) = crate::bridge::parse(
+        "1|8|boon|24/80|TorchDetonateAspect|ZeusWeaponBoon,Rare,,0|ZeusManaBoon,Common,,0",
+    )
+    .unwrap();
+    let mut screen = Screen {
+        giver: "ZeusUpgrade".into(),
+        room: Some(2),
+        options: p.decision.options.clone(),
+    };
+    screen.options[0].chosen = Some(true);
+    let menu = Night {
+        depth: Some(2),
+        live: Some(crate::live::State {
+            prompt: Some(p.clone()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut c = Connections {
+        active: Some("night-sample12.archive".into()),
+        frames: vec![Night::default(), menu],
+        cursor: Some(0),
+        ..Default::default()
+    };
+    assert!(c.prior_menu(0, &screen).is_none());
+    c.cursor = None;
+    assert_eq!(c.prior_menu(0, &screen), Some(&p));
+    assert!(c.prior_menu(1, &screen).is_none());
+    screen.options.reverse();
+    assert!(c.prior_menu(0, &screen).is_none());
 }
