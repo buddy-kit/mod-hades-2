@@ -362,7 +362,12 @@ mod tests {
             assert_eq!(frame(press(12)).0, None);
             assert_eq!(frame(trigger(0)).0, None);
             let game = frame(Sample::default()).1;
-            assert!(game.iter().any(|t| t == "In-game overlay"));
+            let heading = if cfg!(target_os = "linux") {
+                "In-game overlay"
+            } else {
+                "Checkpoint reader"
+            };
+            assert!(game.iter().any(|t| t == heading));
             assert_eq!(frame(trigger(1)).0, None);
             assert!(frame(press(0)).0.unwrap().prerelease);
             assert_eq!(frame(press(0)).0, None);

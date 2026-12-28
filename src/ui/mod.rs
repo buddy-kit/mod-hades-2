@@ -5,8 +5,6 @@ mod history;
 mod pad;
 mod planner;
 mod settings;
-#[cfg(target_os = "macos")]
-mod vision;
 use crate::{
     advisor::Kind,
     collector::Watch,
@@ -31,8 +29,6 @@ type Update = Result<(u32, Profile), String>;
 struct App {
     editor: editor::Editor,
     connections: connections::Connections,
-    #[cfg(target_os = "macos")]
-    vision: vision::Vision,
     tab: Tab,
     settings: settings::Settings,
     plan: usize,

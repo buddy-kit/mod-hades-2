@@ -27,6 +27,7 @@ tempfile = "3"
 libloading = "0.8"
 x11rb = {version="0.13", features=["shape"]}
 [target.'cfg(target_os = "macos")'.dependencies]
+core-text = "21"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSEnumerator", "NSArray", "NSString"] }
 objc2-game-controller = { version = "0.3.2", default-features = false, features = [
     "std", "GCController", "GCControllerAxisInput", "GCControllerButtonInput",
