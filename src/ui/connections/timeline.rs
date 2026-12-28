@@ -160,7 +160,7 @@ impl Connections {
             .filter(|n| *n >= 0.);
         (dealt > 0. || taken.is_some_and(|n| n > 0.)).then_some((dealt.max(0.), taken))
     }
-    fn index(&self) -> usize {
+    pub(super) fn index(&self) -> usize {
         let end = self.frames.len().saturating_sub(1);
         self.cursor.unwrap_or(end).min(end)
     }
@@ -456,12 +456,6 @@ impl Connections {
         });
         if self.transport.next.is_some() {
             ui.ctx().request_repaint_after(Duration::from_millis(100));
-        }
-        if ui.ctx().content_rect().width() < 920. {
-            ui.collapsing("Events", |ui| {
-                ui.set_max_height(162.);
-                self.events(ui, screen);
-            });
         }
         self.index()
     }

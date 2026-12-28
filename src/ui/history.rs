@@ -1,12 +1,55 @@
-use super::{App, art::*};
+use super::{App, Night, art::*};
 use crate::{
     advisor::{Decision, apply},
     plans::{self, PLANS, label},
     replay::kind,
 };
 use egui::*;
+pub(super) fn paper(ui: &Ui) -> Frame {
+    Frame::new()
+        .fill(PANEL)
+        .stroke(Stroke::new(1_f32, LINE))
+        .corner_radius(3.)
+        .inner_margin(Margin::symmetric(
+            14,
+            if ui.ctx().content_rect().height() < 840. {
+                8
+            } else {
+                14
+            },
+        ))
+}
+
+pub(super) fn run_heading(ui: &mut Ui, n: &Night) {
+    let compact = ui.available_width() < 550.;
+    let (r, _) =
+        ui.allocate_exact_size(Vec2::splat(if compact { 36. } else { 46. }), Sense::hover());
+    icon(ui, &n.aspect, r, GOLD);
+    let width = (ui.available_width() - 52.).clamp(110., 420.);
+    ui.allocate_ui_with_layout(vec2(width, 0.), Layout::top_down(Align::Min), |ui| {
+        ui.spacing_mut().item_spacing.y = 0.;
+        let name = format!("{}  ·  Night {}", plans::aspect(&n.aspect), n.number);
+        ui.add(
+            Label::new(
+                RichText::new(&name)
+                    .font(heading(if compact { 21. } else { 27. }))
+                    .color(GOLD),
+            )
+            .truncate(),
+        )
+        .on_hover_text(name);
+        let sub = format!("{}   /   {}", plans::weapon(&n.weapon), n.route);
+        ui.add(Label::new(RichText::new(&sub).size(15.).color(MINT)).truncate())
+            .on_hover_text(sub);
+    });
+}
+
 impl App {
-    pub(super) fn history(&mut self, ui: &mut Ui) {
+    pub(super) fn history(&mut self, ui: &mut Ui, short: bool) {
+        if ui.ctx().content_rect().width() < 700. && ui.button("‹ Runs").clicked() {
+            self.connections.drawer = true;
+        }
+        let recording = self.connections.recording_selected();
         let from = self
             .connections
             .source(ui, &mut self.screen, self.profile.current.as_ref());
@@ -19,24 +62,44 @@ impl App {
             ui.label("Your first saved night will appear here. You can try the build planner now.");
             return;
         };
+        if !recording {
+            ui.horizontal(|ui| run_heading(ui, &n));
+        }
+        let mut area = ui.available_rect_before_wrap();
+        let sidebar = recording && !short && area.width() >= 675.;
+        if sidebar {
+            let width = (area.width() - 634.).clamp(293., 448.);
+            let right = Rect::from_min_max(area.right_top() - vec2(width, 0.), area.right_bottom());
+            area.max.x = right.left() - 10.;
+            ui.scope_builder(UiBuilder::new().max_rect(right), |ui| {
+                self.connections.events(ui, &mut self.screen)
+            });
+        }
+        let mut show = |ui: &mut Ui| {
+            if recording && !sidebar {
+                ui.collapsing("Events", |ui| {
+                    ui.set_max_height(206.);
+                    self.connections.events(ui, &mut self.screen);
+                });
+            }
+            self.details(ui, &n);
+        };
+        if short {
+            show(ui)
+        } else {
+            ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
+                ScrollArea::vertical()
+                    .id_salt("build-state")
+                    .auto_shrink([false, false])
+                    .show(ui, show);
+            });
+        }
+    }
+    fn details(&mut self, ui: &mut Ui, n: &Night) {
         let t = n
             .seconds
             .map(|s| format!("{}:{:02}", s / 60, s % 60))
             .unwrap_or_else(|| "—".into());
-        ui.label(
-            RichText::new(format!("Night {}   ·   {}", n.number, n.route))
-                .font(heading(27.))
-                .color(GOLD),
-        );
-        ui.label(
-            RichText::new(format!(
-                "{}    /    {}",
-                plans::weapon(&n.weapon),
-                plans::aspect(&n.aspect)
-            ))
-            .font(heading(19.))
-            .color(MINT),
-        );
         if n.health.is_some() || n.defiance.is_some() {
             ui.horizontal_wrapped(|ui| {
                 if let Some([hp, max]) = n.health {

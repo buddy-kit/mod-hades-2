@@ -3,7 +3,7 @@
   "shared_settings": true,
   "network_host_v1": true,
   "bridge_v1": true,
-  "size": [1180, 800],
+  "size": [1260, 864],
   "minimum": [480, 320],
   "fit": [760, 520]
 }

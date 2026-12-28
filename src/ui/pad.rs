@@ -314,16 +314,12 @@ impl App {
         if step != 0 && !Popup::is_any_open(ctx) {
             match self.tab {
                 Tab::Builds => self.move_plan(step),
-                Tab::History if self.connections.recording_selected() => {
-                    self.connections.step_recording(step, &mut self.screen)
-                }
-                Tab::History => {
-                    self.night = self
-                        .night
-                        .saturating_add_signed(step)
-                        .min(self.nights().count().saturating_sub(1));
-                    self.screen = 0;
-                }
+                Tab::History => self.connections.step_night(
+                    step,
+                    &self.profile,
+                    &mut self.night,
+                    &mut self.screen,
+                ),
                 Tab::Editor => {
                     self.editor.deity = (self.editor.deity as isize + step).rem_euclid(11) as usize
                 }

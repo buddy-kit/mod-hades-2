@@ -1579,6 +1579,7 @@ dependencies = [
  "bcdec_rs",
  "buddy-net",
  "buddy-plugin-api",
+ "chrono",
  "core-text",
  "directories",
  "eframe",

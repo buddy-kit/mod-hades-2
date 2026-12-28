@@ -21,6 +21,7 @@ enum Host {
     Local,
     Peer(String),
 }
+mod library;
 mod timeline;
 type PairResult = anyhow::Result<(String, Option<Published>)>;
 #[derive(Default)]
@@ -40,7 +41,12 @@ pub(super) struct Connections {
     pinned: bool,
     save_history: bool,
     entries: Vec<(String, PathBuf, SystemTime)>,
-    titles: std::collections::HashMap<PathBuf, String>,
+    titles: std::collections::HashMap<PathBuf, library::Summary>,
+    pub(super) filter: String,
+    starred: bool,
+    favorites: std::collections::HashSet<String>,
+    favorite_error: bool,
+    pub(super) drawer: bool,
     active: Option<PathBuf>,
     last: Option<Instant>,
     stamp: Option<SystemTime>,
@@ -64,16 +70,16 @@ impl Connections {
         matches!(self.host, Host::Peer(_))
     }
     pub fn step_recording(&mut self, step: isize, screen: &mut usize) {
-        let Some(i) = self
-            .entries
-            .iter()
-            .position(|e| Some(&e.1) == self.active.as_ref())
-        else {
+        let matches = self.filtered();
+        if matches.is_empty() {
             return;
-        };
-        let j = i.saturating_add_signed(step).min(self.entries.len() - 1);
-        if i != j {
-            self.select(Some(self.entries[j].1.clone()), true);
+        }
+        let current = matches
+            .iter()
+            .position(|&i| Some(&self.entries[i].1) == self.active.as_ref());
+        let next = current.map_or(0, |i| i.saturating_add_signed(step).min(matches.len() - 1));
+        if current != Some(next) {
+            self.select(Some(self.entries[matches[next]].1.clone()), true);
             *screen = 0;
         }
     }
@@ -89,6 +95,8 @@ impl Connections {
     fn reset_source(&mut self) {
         self.select(None, false);
         self.entries.clear();
+        self.filter.clear();
+        self.starred = false;
         self.last = None;
     }
     fn current(&self) -> Option<&peers::devices::Device> {
@@ -358,7 +366,7 @@ impl Connections {
             nav.identity(ui, &self.local_name, &id);
         }
     }
-    fn scan(&mut self) {
+    pub(super) fn scan(&mut self) {
         if self
             .last
             .is_some_and(|t| t.elapsed() < Duration::from_secs(2))
@@ -403,18 +411,8 @@ impl Connections {
                     continue;
                 }
                 if let Ok(time) = e.metadata().and_then(|m| m.modified()) {
-                    entries.push((
-                        format!(
-                            "{} · {} · {}",
-                            label,
-                            if live { "Live" } else { "Replay" },
-                            self.titles
-                                .entry(path.clone())
-                                .or_insert_with(|| title(&path).unwrap_or_else(|| n[6..12].into()))
-                        ),
-                        path,
-                        time,
-                    ));
+                    self.cache_row(&path, time);
+                    entries.push((label.clone(), path, time));
                 }
             }
         }
@@ -489,51 +487,6 @@ impl Connections {
             }
             return None;
         }
-        let title = self
-            .entries
-            .iter()
-            .find(|e| Some(&e.1) == self.active.as_ref())
-            .map_or(
-                if self.save_history {
-                    "Game save history"
-                } else {
-                    "Buddy recordings"
-                },
-                |e| e.0.as_str(),
-            );
-        let mut selected = None;
-        ComboBox::from_id_salt("Source")
-            .selected_text(title)
-            .width(ui.available_width().min(480.))
-            .show_ui(ui, |ui| {
-                if ui
-                    .selectable_label(!self.pinned, "Latest recording")
-                    .clicked()
-                {
-                    selected = Some((self.entries.first().map(|e| e.1.clone()), false));
-                }
-                for (name, path, _) in &self.entries {
-                    if ui
-                        .selectable_label(self.pinned && self.active.as_ref() == Some(path), name)
-                        .clicked()
-                    {
-                        selected = Some((Some(path.clone()), true));
-                    }
-                }
-                if !remote {
-                    ui.separator();
-                    if ui
-                        .selectable_label(self.save_history, "Game save history")
-                        .clicked()
-                    {
-                        selected = Some((None, true));
-                    }
-                }
-            });
-        if let Some((path, pinned)) = selected {
-            self.select(path, pinned);
-            *screen = 0;
-        }
         if self.active.is_none() && !self.save_history {
             ui.label("No Buddy recordings yet. Launch Hades II with the Bridge to record your next night.");
         }
@@ -561,7 +514,19 @@ impl Connections {
             ui.label("Waiting for a complete checkpoint.");
             return None;
         }
-        let i = self.timeline(ui, screen);
+        let info = self.recording_info();
+        ui.horizontal(|ui| {
+            super::history::run_heading(ui, &self.frames[self.index()]);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                self.favorite(ui);
+                if ui.available_width() > 140. {
+                    ui.add(Label::new(RichText::new(info).size(14.).color(MUTED)).truncate());
+                }
+            });
+        });
+        let i = super::history::paper(ui)
+            .show(ui, |ui| self.timeline(ui, screen))
+            .inner;
         let n = self.frames.get(i)?;
         // An older recorder can omit fields present in the same local checkpoint.
         if self.cursor.is_none()
@@ -575,25 +540,6 @@ impl Connections {
         }
         Some(n.clone())
     }
-}
-
-fn title(path: &std::path::Path) -> Option<String> {
-    use std::io::{BufRead, Read};
-    let mut row = Vec::new();
-    std::io::BufReader::new(fs::File::open(path).ok()?)
-        .take(256 << 10)
-        .read_until(b'\n', &mut row)
-        .ok()?;
-    let n: Night = serde_json::from_slice(&row).ok()?;
-    let weapon = if n.aspect.is_empty() {
-        crate::plans::weapon(&n.weapon)
-    } else {
-        crate::plans::aspect(&n.aspect)
-    };
-    let start = n
-        .seconds
-        .map_or(String::new(), |s| format!(" · {}:{:02}", s / 60, s % 60));
-    Some(format!("#{} · {}{}", n.number, weapon, start))
 }
 
 fn matching_checkpoint(row: &Night, save: &Night) -> bool {
