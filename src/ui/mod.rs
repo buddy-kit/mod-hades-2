@@ -436,7 +436,7 @@ impl App {
 pub fn serve() -> std::io::Result<()> {
     let ctx = Context::default();
     setup(&ctx);
-    let _recorder = crate::peers::background(true);
+    let _recorder = crate::peers::desktop();
     let mut app = App::start(&ctx);
     let pad = std::cell::RefCell::new(pad::Pad::start());
     buddy_plugin_api::run_with_input(

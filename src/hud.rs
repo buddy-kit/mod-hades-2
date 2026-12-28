@@ -90,14 +90,14 @@ fn render(text: &[String; 3]) -> Result<Vec<u8>> {
     }
     Ok(pixels)
 }
-pub fn start() {
-    thread::spawn(|| {
-        if let Err(e) = show() {
+pub fn start(feed: collector::Feed) {
+    thread::spawn(move || {
+        if let Err(e) = show(feed) {
             eprintln!("Checkpoint HUD unavailable: {e}");
         }
     });
 }
-fn show() -> Result<()> {
+fn show(feed: collector::Feed) -> Result<()> {
     let gamescope = std::env::var("XDG_CURRENT_DESKTOP")
         .is_ok_and(|s| s.to_lowercase().contains("gamescope"))
         || std::env::var_os("GAMESCOPE_WAYLAND_DISPLAY").is_some();
@@ -165,17 +165,10 @@ fn show() -> Result<()> {
             .check()?;
     }
     conn.create_gc(gc, win, &CreateGCAux::new())?.check()?;
-    let mut watch = collector::Watch::default();
-    let mut night = None;
     let mut visible = false;
     let mut previous = None;
     loop {
-        match watch.poll() {
-            Ok(Some((_, p))) => night = p.current,
-            Err(_) => night = None,
-            _ => (),
-        }
-        let next = night.as_ref().and_then(targets);
+        let next = feed.lock().unwrap().night.as_ref().and_then(targets);
         if let Some(lines) = next {
             if previous.as_ref().is_none_or(|(s, _)| s != &lines) {
                 let pixels = render(&lines)?;

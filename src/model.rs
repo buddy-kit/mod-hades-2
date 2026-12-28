@@ -165,7 +165,16 @@ fn night(number: u32, r: &Value) -> Night {
     let room = &r["CurrentRoom"];
     let unlocked = flag(&room["ExitsUnlocked"]) == Some(true);
     let reward = match room["ChosenRewardType"].as_str() {
-        Some("Boon") if !unlocked => room["ForceLootName"]
+        _ if unlocked => None,
+        Some("MetaCardPointsCommonDrop") => Some("Ashes".into()),
+        Some("MetaCurrencyDrop" | "MetaCurrencyBigDrop") => Some("Bones".into()),
+        Some("GiftDrop") => Some("Nectar".into()),
+        Some("MaxHealthDrop") => Some("Centaur Heart".into()),
+        Some("MaxManaDrop") => Some("Soul Tonic".into()),
+        Some("WeaponUpgrade") => Some("Daedalus Hammer".into()),
+        Some("StackUpgrade") => Some("Pom of Power".into()),
+        Some("RoomMoneyDrop") => Some("Gold Crowns".into()),
+        Some("Boon") => room["ForceLootName"]
             .as_str()
             .and_then(|k| k.strip_suffix("Upgrade"))
             .filter(|g| crate::icons::GODS.contains(g))
@@ -271,6 +280,8 @@ mod tests {
         assert!(end.reward.is_none());
         assert_eq!(end.next_pool.as_deref(), Some("Meta progress"));
         assert!(end.screens.is_empty());
+        r["CurrentRoom"] = json!({"ChosenRewardType":"MetaCardPointsCommonDrop"});
+        assert_eq!(night(1, &r).reward.as_deref(), Some("Ashes"));
         assert_eq!(
             night(1, &json!({"TraitCache":{"DaggerHomingThrowAspect":1}})).aspect,
             "DaggerHomingThrowAspect"

@@ -52,14 +52,15 @@ fn main() -> Result<()> {
                 path
             };
             let game = std::process::Command::new(path).args(&args[3..]).spawn()?;
-            let recorder = peers::background(false);
+            let feed = collector::Feed::default();
+            let recorder = peers::background(false, feed.clone());
             #[cfg(target_os = "macos")]
-            let status = mac_hud::wait(game)?;
+            let status = mac_hud::wait(game, feed)?;
             #[cfg(not(target_os = "macos"))]
             let mut game = game;
             #[cfg(target_os = "linux")]
             if std::env::var_os("HADES2_HEADLESS").is_none() {
-                hud::start();
+                hud::start(feed);
             }
             #[cfg(not(target_os = "macos"))]
             let status = game.wait()?;
@@ -70,7 +71,8 @@ fn main() -> Result<()> {
         Some("--hud-preview") => mac_hud::preview()?,
         Some("--bridge") => {
             icons::cache::init_catalog();
-            let _recorder = (!args.iter().any(|a| a == "--once")).then(|| peers::background(false));
+            let _recorder = (!args.iter().any(|a| a == "--once"))
+                .then(|| peers::background(false, Default::default()));
             bridge::serve(&args[1..])?
         }
         Some("--buddy-plugin-ui") => ui::serve()?,

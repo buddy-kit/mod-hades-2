@@ -1,9 +1,9 @@
 use crate::{
-    model::{self, Profile},
+    model::{self, Night, Profile},
     paths, save,
 };
 use anyhow::{Context, Result, ensure};
-use std::{fs, io::Write, path::Path};
+use std::{fs, io::Write, path::Path, time::Instant};
 
 pub fn load(path: &Path) -> Result<Profile> {
     let p = model::profile(&save::read(path)?);
@@ -69,4 +69,68 @@ mod tests {
             0
         )
     }
+}
+
+pub type Feed = std::sync::Arc<std::sync::Mutex<Snapshot>>;
+#[derive(Default)]
+pub struct Snapshot {
+    slot: Option<u32>,
+    pub night: Option<Night>,
+    pub review: Option<Instant>,
+}
+impl Snapshot {
+    pub fn observe(&mut self, slot: u32, night: Option<Night>) {
+        let prior = self.night.as_ref();
+        let same =
+            self.slot == Some(slot) && prior.map(|n| n.number) == night.as_ref().map(|n| n.number);
+        if !same {
+            self.review = None;
+        }
+        if let Some(n) = &night
+            && n.outcome == "Checkpoint"
+            && let Some(s) = n.screens.last()
+            && s.pick().is_some()
+            && same
+            && prior.is_some_and(|p| {
+                n.screens.len() > p.screens.len() && n.screens.starts_with(&p.screens)
+            })
+        {
+            self.review = Some(Instant::now());
+        } else if prior.and_then(|n| n.screens.last())
+            != night.as_ref().and_then(|n| n.screens.last())
+        {
+            self.review = None;
+        }
+        self.slot = Some(slot);
+        self.night = night.filter(|n| n.outcome == "Checkpoint");
+    }
+}
+#[test]
+fn review_requires_fresh_pick_on_same_night() {
+    use crate::model::{Offer, Screen};
+    let mut snap = Snapshot::default();
+    let mut n = Night {
+        number: 8,
+        outcome: "Checkpoint".into(),
+        ..Default::default()
+    };
+    let s = Screen {
+        room: Some(1),
+        giver: "ZeusUpgrade".into(),
+        options: vec![Offer {
+            chosen: Some(true),
+            ..Offer::new("ZeusWeaponBoon")
+        }],
+    };
+    n.screens.push(s.clone());
+    snap.observe(1, Some(n.clone()));
+    assert!(snap.review.is_none());
+    n.screens.push(s);
+    snap.observe(1, Some(n.clone()));
+    assert!(snap.review.is_some());
+    snap.observe(2, Some(n.clone()));
+    assert!(snap.review.is_none());
+    n.outcome = "Defeat".into();
+    snap.observe(2, Some(n));
+    assert!(snap.night.is_none());
 }

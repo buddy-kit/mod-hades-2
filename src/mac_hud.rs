@@ -2,7 +2,7 @@
 use crate::{
     advisor::{self, Decision, apply},
     builds,
-    collector::Watch,
+    collector::Feed,
     icons,
     model::{Night, Offer, Screen},
     peers,
@@ -69,23 +69,27 @@ fn visible_game(pid: i32) -> Option<Rect> {
 
 const SIZE: [f32; 2] = [310., 412.];
 
-pub fn wait(mut child: Child) -> Result<ExitStatus> {
+pub fn wait(mut child: Child, data: Feed) -> Result<ExitStatus> {
     if std::env::var_os("HADES2_HEADLESS").is_some() {
         return Ok(child.wait()?);
     }
     let child = Arc::new(Mutex::new(child));
-    if let Err(e) = run(Some(child.clone())) {
+    if let Err(e) = run(Some(child.clone()), data) {
         eprintln!("HUD unavailable: {e}");
     }
     Ok(child.lock().unwrap().wait()?)
 }
 
 pub fn preview() -> Result<()> {
-    run(None)
+    let data = Feed::default();
+    if let Ok(Some((slot, p))) = crate::collector::Watch::default().poll() {
+        data.lock().unwrap().observe(slot, p.current);
+    }
+    run(None, data)
 }
 
 type Game = Arc<Mutex<Child>>;
-fn run(game: Option<Game>) -> Result<()> {
+fn run(game: Option<Game>, data: Feed) -> Result<()> {
     let opts = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         event_loop_builder: Some(Box::new(|builder| {
@@ -120,23 +124,10 @@ fn run(game: Option<Game>) -> Result<()> {
                 win.setLevel(25);
                 win.setIgnoresMouseEvents(true);
             }
-            let preview = game.is_none();
-            let data = Arc::new(Mutex::new(Snapshot::default()));
-            let target = Arc::downgrade(&data);
             std::thread::spawn(move || {
                 if let Ok((catalog, images, _)) = icons::cache::resolve() {
                     let _ = icons::CATALOG.set(catalog);
                     let _ = icons::IMAGES.set(images);
-                }
-                if preview {
-                    return;
-                }
-                let mut watch = Watch::default();
-                while let Some(target) = target.upgrade() {
-                    if let Ok(Some((slot, p))) = watch.poll() {
-                        target.lock().unwrap().observe(slot, p.current);
-                    }
-                    std::thread::sleep(Duration::from_millis(850));
                 }
             });
             Ok(Box::new(Hud {
@@ -152,42 +143,9 @@ fn run(game: Option<Game>) -> Result<()> {
     .map_err(|e| anyhow::anyhow!("{e}"))
 }
 
-#[derive(Default)]
-struct Snapshot {
-    slot: Option<u32>,
-    night: Option<Night>,
-    review: Option<Instant>,
-}
-impl Snapshot {
-    fn observe(&mut self, slot: u32, night: Option<Night>) {
-        let prior = self.night.as_ref();
-        let same =
-            self.slot == Some(slot) && prior.map(|n| n.number) == night.as_ref().map(|n| n.number);
-        if !same {
-            self.review = None;
-        }
-        if let Some(n) = &night
-            && n.outcome == "Checkpoint"
-            && let Some(s) = n.screens.last()
-            && s.pick().is_some()
-            && same
-            && prior.is_some_and(|p| {
-                n.screens.len() > p.screens.len() && n.screens.starts_with(&p.screens)
-            })
-        {
-            self.review = Some(Instant::now());
-        } else if prior.and_then(|n| n.screens.last())
-            != night.as_ref().and_then(|n| n.screens.last())
-        {
-            self.review = None;
-        }
-        self.slot = Some(slot);
-        self.night = night.filter(|n| n.outcome == "Checkpoint");
-    }
-}
 struct Hud {
     game: Option<Game>,
-    data: Arc<Mutex<Snapshot>>,
+    data: Feed,
     start: Instant,
     position: Option<Pos2>,
     build: Option<builds::Build>,
@@ -230,10 +188,9 @@ impl eframe::App for Hud {
             eprintln!("Hades II Buddy · Glow HUD at {pos:?}");
             self.position = Some(pos);
         }
-        if !preview
-            && self
-                .refresh
-                .is_none_or(|t| t.elapsed() > Duration::from_secs(2))
+        if self
+            .refresh
+            .is_none_or(|t| t.elapsed() > Duration::from_secs(2))
         {
             self.build = peers::overlay();
             self.refresh = Some(Instant::now());
@@ -267,7 +224,14 @@ impl eframe::App for Hud {
                             );
                         });
                         line(ui);
-                        if preview {
+                        if preview
+                            && let Some(n) = &data.night
+                            && let Some(s) = n.screens.last()
+                        {
+                            ui.label(RichText::new("Last recorded choice").color(GOLD));
+                            choices(ui, n, s, self.build.as_ref());
+                        } else if preview {
+                            ui.label(RichText::new("Sample choices").color(GOLD));
                             let s = Screen {
                                 giver: "HestiaUpgrade".into(),
                                 room: None,
@@ -387,33 +351,4 @@ fn row(ui: &mut Ui, id: &str, detail: &str, top: bool) {
             }
         });
     });
-}
-
-#[test]
-fn review_requires_fresh_pick_on_same_night() {
-    let mut snap = Snapshot::default();
-    let mut n = Night {
-        number: 8,
-        outcome: "Checkpoint".into(),
-        ..Default::default()
-    };
-    let s = Screen {
-        room: Some(1),
-        giver: "ZeusUpgrade".into(),
-        options: vec![Offer {
-            chosen: Some(true),
-            ..Offer::new("ZeusWeaponBoon")
-        }],
-    };
-    n.screens.push(s.clone());
-    snap.observe(1, Some(n.clone()));
-    assert!(snap.review.is_none());
-    n.screens.push(s);
-    snap.observe(1, Some(n.clone()));
-    assert!(snap.review.is_some());
-    snap.observe(2, Some(n.clone()));
-    assert!(snap.review.is_none());
-    n.outcome = "Defeat".into();
-    snap.observe(2, Some(n));
-    assert!(snap.night.is_none());
 }
