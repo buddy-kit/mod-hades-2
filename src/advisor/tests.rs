@@ -168,3 +168,22 @@ fn moros_values_a_hammer_over_gold() {
     );
     assert_eq!(pick(&d), Some(1));
 }
+
+#[test]
+fn moros_gives_the_orbit_more_time() {
+    let mut d = decision(
+        "moros",
+        Kind::Hammer,
+        &["HephaestusSpecialBoon"],
+        &[
+            "TorchSpecialImpactTrait",
+            "TorchAttackSpeedTrait",
+            "TorchLongevityTrait",
+        ],
+    );
+    assert_eq!(pick(&d), Some(0));
+    d.options.swap(0, 2);
+    assert_eq!(pick(&d), Some(2));
+    d.options[2].blocked = true;
+    assert_ne!(pick(&d), Some(2));
+}
