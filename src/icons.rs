@@ -105,6 +105,37 @@ pub fn catalog(root: &Path) -> Result<Catalog> {
         }
     }
     ensure!(!map.is_empty(), "no trait data");
+    // Reward previews live separately from boon and Keepsake animations.
+    if let Ok(items) = pairs(
+        &root.join("Game/Animations/Items_General_VFX.sjson"),
+        "Name",
+        "FilePath",
+    ) {
+        for (id, animation) in [
+            ("MaxHealthDrop", "RoomRewardMaxHealthDropPreview"),
+            ("MaxManaDrop", "MaxManaDrop_Preview"),
+            ("EmptyMaxHealth", "EmptyMaxHealthPreview"),
+            ("StackUpgrade", "StackUpgradePreview"),
+            ("WeaponUpgrade", "WeaponUpgradePreview"),
+            ("HermesUpgrade", "HermesUpgradePreview"),
+            ("GiftDrop", "GiftDropPreview"),
+            ("SpellDrop", "SpellDropPreview"),
+            ("Shop", "ShopPreview"),
+            ("MoneyDrop", "MoneyDropPreview"),
+            ("TrialUpgrade", "ChaosPreview"),
+        ] {
+            if let Some(path) = items.get(animation) {
+                map.insert(
+                    id.into(),
+                    Trait {
+                        name: crate::plans::label(id),
+                        source: "Reward",
+                        path: path.clone(),
+                    },
+                );
+            }
+        }
+    }
     Ok(map)
 }
 

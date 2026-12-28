@@ -186,25 +186,79 @@ pub fn diamond(p: &Painter, c: Pos2, r: f32, col: Color32, selected: bool) {
         star(p, c, r * 0.66, MINT)
     }
 }
+// Match hidden stat changes to reward art without changing the recorded trait.
+fn sprite_id(id: &str) -> &str {
+    match id {
+        "RoomRewardMaxHealthTrait" | "MaxHealthDropBig" => "MaxHealthDrop",
+        "RoomRewardEmptyMaxHealthTrait" => "EmptyMaxHealth",
+        "RoomRewardMaxManaTrait" | "MaxManaDropBig" => "MaxManaDrop",
+        "RoomMoneyDrop" => "MoneyDrop",
+        "StackUpgradeBig" => "StackUpgrade",
+        _ => id,
+    }
+}
+
+#[test]
+fn loadout_uses_reward_textures_without_changing_trait_names() {
+    let ctx = Context::default();
+    setup(&ctx);
+    let mut ids = Vec::new();
+    let frame = ctx.run(RawInput::default(), |ctx| {
+        CentralPanel::default().show(ctx, |ui| {
+            for (recorded, asset, title) in [
+                (
+                    "HadesAndPersephoneKeepsake",
+                    "HadesAndPersephoneKeepsake",
+                    "Jeweled Pom",
+                ),
+                ("RoomRewardMaxHealthTrait", "MaxHealthDrop", "Max Health"),
+                ("RoomRewardMaxManaTrait", "MaxManaDrop", "Max Magick"),
+            ] {
+                let handle = ctx.load_texture(
+                    asset,
+                    ColorImage::filled([8, 12], MINT),
+                    TextureOptions::LINEAR,
+                );
+                ids.push(handle.id());
+                ctx.data_mut(|d| d.insert_temp(Id::new(("sprite", asset)), handle));
+                let (r, _) = ui.allocate_exact_size(Vec2::splat(35.), Sense::hover());
+                icon(ui, recorded, r, LINE);
+                assert_eq!(crate::plans::label(recorded), title);
+            }
+        });
+    });
+    let meshes = ctx.tessellate(frame.shapes, frame.pixels_per_point);
+    for id in ids {
+        assert!(
+            meshes.iter().any(
+                |m| matches!(&m.primitive, epaint::Primitive::Mesh(mesh) if mesh.texture_id==id)
+            )
+        );
+    }
+}
+
 pub fn icon(ui: &Ui, id: &str, r: Rect, tint: Color32) {
     let p = ui.painter();
     p.rect_filled(r, 6., INK);
-    let key = Id::new(("sprite", id));
+    let sprite = sprite_id(id);
+    let key = Id::new(("sprite", sprite));
     let tex = ui
         .ctx()
         .data(|d| d.get_temp::<TextureHandle>(key))
         .or_else(|| {
-            let img = crate::icons::IMAGES.get()?.get(id)?;
+            let img = crate::icons::IMAGES.get()?.get(sprite)?;
             let handle = ui
                 .ctx()
-                .load_texture(id, img.clone(), TextureOptions::LINEAR);
+                .load_texture(sprite, img.clone(), TextureOptions::LINEAR);
             ui.ctx().data_mut(|d| d.insert_temp(key, handle.clone()));
             Some(handle)
         });
     if let Some(t) = tex {
+        let size = t.size_vec2();
+        let scale = (r.shrink(1.).size() / size).min_elem();
         p.image(
             t.id(),
-            r.shrink(1.),
+            Rect::from_center_size(r.center(), size * scale),
             Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
             Color32::WHITE,
         );

@@ -44,7 +44,10 @@ fn decode(mut data: &[u8]) -> Result<(Catalog, Art)> {
                 && name.len() <= 512,
             "invalid trait"
         );
-        let source = sources().find(|&s| s == group).context("unknown group")?;
+        let source = sources()
+            .chain(["Reward"])
+            .find(|&s| s == group)
+            .context("unknown group")?;
         if let Some([w, h]) = size {
             ensure!(
                 (1..=192).contains(&w) && (1..=192).contains(&h),
@@ -121,6 +124,25 @@ pub fn install(input: Option<&Path>) -> Result<()> {
     tmp.persist(&path)?;
     println!("{} icons · {}", art.len(), path.display());
     Ok(())
+}
+
+#[test]
+fn private_cache_includes_reward_previews() {
+    let traits = Catalog::from([(
+        "MaxManaDrop".into(),
+        Trait {
+            name: "Soul Tonic".into(),
+            source: "Reward",
+            path: String::new(),
+        },
+    )]);
+    let images = Art::from([(
+        "MaxManaDrop".into(),
+        ColorImage::filled([4, 6], egui::Color32::WHITE),
+    )]);
+    let (index, art) = decode(&encode(&traits, &images).unwrap()).unwrap();
+    assert_eq!(index["MaxManaDrop"].source, "Reward");
+    assert_eq!(art, images);
 }
 
 #[test]
