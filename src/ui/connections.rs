@@ -23,6 +23,7 @@ enum Host {
 }
 mod library;
 mod timeline;
+pub(super) use timeline::clock;
 type PairResult = anyhow::Result<(String, Option<Published>)>;
 #[derive(Default)]
 pub(super) struct Connections {
@@ -507,7 +508,7 @@ impl Connections {
             self.stamp = Some(*stamp);
             if self.cursor.is_none() {
                 self.transport.jump = true;
-                *screen = self.frames.last()?.screens.len().saturating_sub(1);
+                *screen = timeline::default_screen(self.frames.last()?);
             }
         }
         if self.frames.is_empty() {

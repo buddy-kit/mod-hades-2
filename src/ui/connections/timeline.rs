@@ -6,12 +6,13 @@ use std::collections::BTreeSet;
 pub(super) struct Transport {
     next: Option<Instant>,
     fast: bool,
+    offers: bool,
     pub(super) jump: bool,
     marks: BTreeSet<usize>,
     error: bool,
 }
 
-fn clock(seconds: Option<u32>) -> String {
+pub(crate) fn clock(seconds: Option<u32>) -> String {
     seconds.map_or("—".into(), |s| format!("{}:{:02}", s / 60, s % 60))
 }
 
@@ -38,12 +39,12 @@ fn event(n: &Night, prev: Option<&Night>) -> (String, Color32) {
             && !l.last_pick.is_empty()
             && l.picks > before.map_or(old.screens.len() as u32, |v| v.picks)
         {
-            return (label(&l.last_pick), MINT);
+            return (format!("Picked · {}", label(&l.last_pick)), MINT);
         }
         if n.screens.len() > old.screens.len()
             && let Some(pick) = n.screens.last().and_then(Screen::pick)
         {
-            return (label(&pick.id), MINT);
+            return (format!("Picked · {}", label(&pick.id)), MINT);
         }
     }
     if let Some(p) = now.and_then(|s| s.prompt.as_ref()) {
@@ -110,7 +111,90 @@ fn positions(rows: &[Night]) -> Vec<f32> {
     offsets
 }
 
+fn prompt(n: &Night) -> Option<&crate::live::Prompt> {
+    n.live.as_ref()?.prompt.as_ref()
+}
+
+pub(super) fn default_screen(n: &Night) -> usize {
+    if prompt(n).is_some() {
+        n.screens.len()
+    } else {
+        n.screens.len().saturating_sub(1)
+    }
+}
+
+fn same_offer(a: &Night, b: &Night) -> bool {
+    a.number == b.number
+        && a.depth == b.depth
+        && prompt(a).zip(prompt(b)).is_some_and(|(x, y)| {
+            x.decision.kind == y.decision.kind
+                && x.decision.options == y.decision.options
+                && x.decision.prices == y.decision.prices
+                && x.health_costs == y.health_costs
+        })
+}
+
 impl Connections {
+    // Menus can be re-emitted while the game is paused, including on the pick event.
+    fn offer_start(&self, i: usize) -> bool {
+        let n = &self.frames[i];
+        prompt(n).is_some()
+            && (i == 0
+                || !same_offer(&self.frames[i - 1], n)
+                || self.frames[i - 1].live.as_ref().and_then(|l| l.rolls)
+                    != n.live.as_ref().and_then(|l| l.rolls))
+    }
+    pub fn step_offer(&mut self, by: isize, screen: &mut usize) {
+        let at = self.index();
+        let to = if by < 0 {
+            (0..at).rev().find(|&i| self.offer_start(i))
+        } else {
+            ((at + 1)..self.frames.len()).find(|&i| self.offer_start(i))
+        };
+        if to.is_some() {
+            self.seek(to, screen);
+        }
+    }
+    // Only the matching post-choice event can annotate an archived menu. Never use it to rank.
+    pub(crate) fn pick_badge(&self) -> Option<usize> {
+        let at = self.index();
+        let current = self.frames.get(at)?;
+        let menu = prompt(current)?;
+        if !matches!(
+            menu.decision.kind,
+            crate::advisor::Kind::Boon | crate::advisor::Kind::Hammer | crate::advisor::Kind::Pom
+        ) {
+            return None;
+        }
+        let archived = self
+            .active
+            .as_ref()?
+            .extension()
+            .is_some_and(|e| e == "archive");
+        for i in [at, at + 1] {
+            if i == 0 || i > at && !archived {
+                continue;
+            }
+            let n = self.frames.get(i)?;
+            let previous = &self.frames[i - 1];
+            if prompt(n).is_none() || self.offer_start(i) {
+                continue;
+            }
+            let live = n.live.as_ref()?;
+            if previous.live.as_ref()?.picks.checked_add(1) == Some(live.picks) {
+                let mut matching = menu
+                    .decision
+                    .options
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, o)| !o.blocked && o.id == live.last_pick);
+                let (index, _) = matching.next()?;
+                return matching.next().is_none().then_some(index);
+            }
+        }
+        None
+    }
+
     pub(crate) fn prior_menu(&self, index: usize, screen: &Screen) -> Option<&crate::live::Prompt> {
         if self.save_history || self.active.is_none() {
             return None;
@@ -172,7 +256,7 @@ impl Connections {
         self.transport.jump = true;
         self.transport.next = None;
         if let Some(n) = self.frames.get(self.index()) {
-            *screen = n.screens.len().saturating_sub(1);
+            *screen = default_screen(n);
         }
     }
     pub fn step_event(&mut self, by: isize, screen: &mut usize) {
@@ -234,18 +318,55 @@ impl Connections {
         }
     }
     pub fn events(&mut self, ui: &mut Ui, screen: &mut usize) {
+        super::super::history::paper(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().button_padding = vec2(6., 3.);
+                ui.label(RichText::new("Chronicle").font(heading(18.)).color(GOLD));
+                if ui.selectable_label(!self.transport.offers, "All").clicked() {
+                    self.transport.offers = false;
+                    self.transport.jump = true;
+                }
+                if ui
+                    .selectable_label(self.transport.offers, "Offers")
+                    .clicked()
+                {
+                    self.transport.offers = true;
+                    self.transport.jump = true;
+                }
+            });
+            self.event_rows(ui, screen)
+        });
+    }
+    fn event_rows(&mut self, ui: &mut Ui, screen: &mut usize) {
         let at = self.index();
         let jump = std::mem::take(&mut self.transport.jump);
         let mut next = None;
+        let offers = self.transport.offers;
+        let focus = if offers {
+            (0..=at)
+                .rev()
+                .find(|&i| i < self.frames.len() && self.offer_start(i))
+        } else {
+            Some(at)
+        };
         ScrollArea::vertical()
-            .id_salt("events")
+            .id_salt(("events", offers))
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.;
+                let mut empty = true;
                 for (i, n) in self.frames.iter().enumerate() {
-                    let (r, response) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 32.), Sense::click());
-                    if jump && i == at {
+                    if offers && !self.offer_start(i) {
+                        continue;
+                    }
+                    empty = false;
+                    let menu = prompt(n).filter(|_| self.offer_start(i));
+                    let (r, response) = ui.allocate_exact_size(
+                        vec2(ui.available_width(), if menu.is_some() { 50. } else { 32. }),
+                        Sense::click(),
+                    );
+                    if jump && Some(i) == focus {
                         response.scroll_to_me(Some(Align::Center));
                     }
                     if response.clicked() {
@@ -280,13 +401,42 @@ impl Connections {
                         MUTED,
                     );
                     p.text(
-                        r.left_center() + vec2(68., 0.),
+                        r.left_center() + vec2(68., if menu.is_some() { -9. } else { 0. }),
                         Align2::LEFT_CENTER,
                         &name,
                         bold(15.),
                         color,
                     );
-                    response.on_hover_text(name);
+                    if let Some(menu) = menu {
+                        let suggested = menu
+                            .best
+                            .as_ref()
+                            .and_then(|a| menu.decision.options.get(a.index));
+                        let detail = suggested.map_or_else(
+                            || format!("{} offered", menu.decision.options.len()),
+                            |o| format!("Suggest · {}", label(&o.id)),
+                        );
+                        p.text(
+                            r.left_center() + vec2(68., 10.),
+                            Align2::LEFT_CENTER,
+                            detail,
+                            bold(13.),
+                            if suggested.is_some() { GOLD } else { MUTED },
+                        );
+                        response.on_hover_text(
+                            menu.decision
+                                .options
+                                .iter()
+                                .map(|o| label(&o.id))
+                                .collect::<Vec<_>>()
+                                .join("\n"),
+                        );
+                    } else {
+                        response.on_hover_text(name);
+                    }
+                }
+                if empty {
+                    ui.colored_label(MUTED, "No recorded offers");
                 }
             });
         if next.is_some() {
@@ -322,6 +472,8 @@ impl Connections {
         }
     }
     pub(super) fn timeline(&mut self, ui: &mut Ui, screen: &mut usize) -> usize {
+        ui.spacing_mut().button_padding = vec2(7., 3.);
+        ui.spacing_mut().item_spacing = vec2(6., 3.);
         let end = self.frames.len() - 1;
         if !ui.ctx().wants_keyboard_input() && !Popup::is_any_open(ui.ctx()) {
             let pressed = |key| ui.input(|s| s.key_pressed(key));
@@ -330,6 +482,12 @@ impl Connections {
             }
             if pressed(Key::ArrowRight) {
                 self.step_event(1, screen);
+            }
+            if pressed(Key::PageUp) {
+                self.step_offer(-1, screen);
+            }
+            if pressed(Key::PageDown) {
+                self.step_offer(1, screen);
             }
             if pressed(Key::Home) {
                 self.seek(Some(0), screen);
@@ -351,33 +509,38 @@ impl Connections {
             self.schedule();
         }
         let at = self.index();
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
             ui.label(
                 RichText::new(clock(self.frames[at].seconds))
                     .font(bold(20.))
                     .color(GOLD),
             );
-            ui.label(format!(
-                "/ {}    ·    Event {} of {}",
-                clock(self.frames[end].seconds),
-                at + 1,
-                end + 1
-            ));
-            if ui
-                .button(if self.transport.marks.contains(&at) {
-                    "Unmark"
-                } else {
-                    "Mark"
-                })
-                .on_hover_text("Bookmark this event · M")
-                .clicked()
-            {
-                self.mark();
-            }
-            if self.transport.error {
-                ui.colored_label(GOLD, "Bookmark could not be saved");
-            }
+            ui.label(format!("/ {}", clock(self.frames[end].seconds)));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui
+                    .button(if self.transport.marks.contains(&at) {
+                        "Unmark"
+                    } else {
+                        "Mark"
+                    })
+                    .on_hover_text("Bookmark this event · M")
+                    .clicked()
+                {
+                    self.mark();
+                }
+                ui.add(
+                    Label::new(
+                        RichText::new(format!("Event {} of {}", at + 1, end + 1))
+                            .size(14.)
+                            .color(MUTED),
+                    )
+                    .truncate(),
+                );
+            });
         });
+        if self.transport.error {
+            ui.colored_label(GOLD, "Bookmark could not be saved");
+        }
         let (r, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), 30.), Sense::click_and_drag());
         let positions = positions(&self.frames);
@@ -581,4 +744,58 @@ fn recorded_menu_requires_prior_matching_rows() {
     assert!(c.prior_menu(1, &screen).is_none());
     screen.options.reverse();
     assert!(c.prior_menu(0, &screen).is_none());
+}
+
+#[test]
+fn offer_navigation_groups_picks_and_preserves_rerolls() {
+    let (p, _) = crate::bridge::parse(
+        "1|8|boon|24/80|TorchDetonateAspect|ZeusWeaponBoon,Rare,,0|ZeusManaBoon,Common,,0",
+    )
+    .unwrap();
+    let offer = Night {
+        depth: Some(2),
+        live: Some(crate::live::State {
+            prompt: Some(p),
+            rolls: Some(2),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut reroll = offer.clone();
+    let state = reroll.live.as_mut().unwrap();
+    state.rolls = Some(1);
+    state.prompt.as_mut().unwrap().decision.options.reverse();
+    let mut pick = reroll.clone();
+    let state = pick.live.as_mut().unwrap();
+    state.picks = 1;
+    state.last_pick = "ZeusWeaponBoon".into();
+    let mut c = Connections {
+        active: Some("night-sample12.archive".into()),
+        frames: vec![
+            Night::default(),
+            offer.clone(),
+            offer,
+            reroll,
+            pick,
+            Night::default(),
+        ],
+        cursor: Some(0),
+        ..Default::default()
+    };
+    let mut screen = 0;
+    c.step_offer(1, &mut screen);
+    assert_eq!(c.index(), 1);
+    assert_eq!(c.pick_badge(), None);
+    c.step_offer(1, &mut screen);
+    assert_eq!(c.index(), 3);
+    assert_eq!(c.pick_badge(), Some(1));
+    c.active = Some("night-sample12.jsonl".into());
+    assert_eq!(c.pick_badge(), None);
+    c.step_event(1, &mut screen);
+    assert_eq!(c.pick_badge(), Some(1));
+    c.follow(&mut screen);
+    c.step_offer(-1, &mut screen);
+    assert_eq!(c.index(), 3);
+    c.step_offer(-1, &mut screen);
+    assert_eq!(c.index(), 1);
 }

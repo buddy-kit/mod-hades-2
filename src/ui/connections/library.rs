@@ -55,9 +55,6 @@ fn key(path: &Path) -> String {
 fn star_file(path: &Path) -> Option<PathBuf> {
     Some(paths::data().ok()?.join("favorites").join(key(path)))
 }
-fn time(t: Option<u32>) -> String {
-    t.map_or_else(|| "—".into(), |s| format!("{}:{:02}", s / 60, s % 60))
-}
 impl Summary {
     fn new(path: &Path, stamp: SystemTime) -> Self {
         let n = last_frame(path).unwrap_or_default();
@@ -87,7 +84,7 @@ impl Summary {
             number: n.number,
             aspect: n.aspect,
             weapon: n.weapon,
-            status: format!("{kind}  ·  {}", time(n.seconds)),
+            status: format!("{kind}  ·  {}", timeline::clock(n.seconds)),
             date: date.format("%d %b %H:%M").to_string(),
             search,
         }
@@ -247,7 +244,7 @@ impl Connections {
             line(ui);
             ScrollArea::vertical().id_salt("save-list").show(ui, |ui| {
                 for (i, n) in list {
-                    let footer = format!("{} · {}", n.outcome, time(n.seconds));
+                    let footer = format!("{} · {}", n.outcome, timeline::clock(n.seconds));
                     if tile(
                         ui,
                         &n.aspect,
@@ -401,4 +398,42 @@ fn tile(
             .on_hover_text(format!("{title}\n{subtitle}\n{footer}"));
     }
     response.clicked()
+}
+
+#[test]
+fn summary_search_uses_last_complete_frame_and_local_favorites() -> anyhow::Result<()> {
+    let root = tempfile::tempdir()?;
+    let dir = recordings::library(root.path()).originals;
+    fs::create_dir_all(&dir)?;
+    let path = dir.join("night-sample12.jsonl");
+    let mut n = Night {
+        number: 42,
+        seconds: Some(0),
+        ..Default::default()
+    };
+    let start = serde_json::to_string(&n)?;
+    n.aspect = "TorchDetonateAspect".into();
+    n.seconds = Some(128);
+    n.traits = vec!["uncommon".repeat(900)];
+    fs::write(
+        &path,
+        format!("{start}\n{}\n{{", serde_json::to_string(&n)?),
+    )?;
+    assert_eq!(last_frame(&path), Some(n));
+    let mut c = Connections {
+        local_name: "simensis".into(),
+        ..Default::default()
+    };
+    c.scan_library(root.path());
+    assert_eq!(c.titles[&path].status, "Live  ·  2:08");
+    for q in ["moros", "Simensis", "42"] {
+        c.filter = q.into();
+        assert_eq!(c.filtered(), vec![0]);
+    }
+    c.starred = true;
+    c.favorites.clear();
+    assert!(c.filtered().is_empty());
+    c.favorites.insert(key(&path.with_extension("archive")));
+    assert_eq!(c.filtered(), vec![0]);
+    Ok(())
 }

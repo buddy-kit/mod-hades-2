@@ -1,3 +1,4 @@
+mod offers;
 use super::{App, Night, art::*};
 use crate::{
     advisor::{Decision, apply},
@@ -75,6 +76,8 @@ impl App {
                 self.connections.events(ui, &mut self.screen)
             });
         }
+        let review = self.review(&n);
+        let docked = !short && review.as_ref().is_some_and(|r| r.dock(ui, &mut area));
         let mut show = |ui: &mut Ui| {
             if recording && !sidebar {
                 ui.collapsing("Events", |ui| {
@@ -82,7 +85,13 @@ impl App {
                     self.connections.events(ui, &mut self.screen);
                 });
             }
-            self.details(ui, &n);
+            if !docked && let Some(panel) = &review {
+                panel.show(ui);
+            }
+            paper(ui).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                self.details(ui, &n);
+            });
         };
         if short {
             show(ui)
@@ -96,10 +105,7 @@ impl App {
         }
     }
     fn details(&mut self, ui: &mut Ui, n: &Night) {
-        let t = n
-            .seconds
-            .map(|s| format!("{}:{:02}", s / 60, s % 60))
-            .unwrap_or_else(|| "—".into());
+        let t = super::connections::clock(n.seconds);
         if n.health.is_some() || n.defiance.is_some() {
             ui.horizontal_wrapped(|ui| {
                 if let Some([hp, max]) = n.health {
@@ -185,147 +191,32 @@ impl App {
                     ui.label(format!("Last pick  ·  {}", label(&live.last_pick)));
                 }
             });
-            if let Some(p) = &live.prompt {
-                ui.label(RichText::new(p.title()).font(heading(21.)).color(GOLD));
-                if !p.build.is_empty() {
-                    ui.label(format!("Recorded advice  ·  {}", p.build));
-                }
-                for (i, o) in p.decision.options.iter().enumerate() {
-                    let top = p.best.as_ref().is_some_and(|a| a.index == i);
-                    let color = if top { MINT } else { IVORY };
-                    ui.horizontal_wrapped(|ui| {
-                        let (r, _) = ui.allocate_exact_size(Vec2::splat(35.), Sense::hover());
-                        icon(ui, &o.id, r, color);
-                        ui.label(RichText::new(label(&o.id)).font(bold(17.)).color(color));
-                        ui.label(RichText::new(p.detail(i)).color(MUTED));
-                    });
-                }
-                if let Some(text) = p.best.as_ref().map(|v| &v.reason).or(p.hint.as_ref()) {
-                    ui.label(RichText::new(text).color(MINT));
-                }
-                line(ui);
-            }
-        }
-        if let Some(c) = &n.combat {
-            combat(ui, c, self.connections.room_damage());
-            line(ui);
         }
         if !n.screens.is_empty() {
-            ui.label(
-                RichText::new("Recorded choices")
-                    .font(heading(21.))
-                    .color(GOLD),
-            );
-            ui.horizontal_wrapped(|ui| {
-                for (i, s) in n.screens.iter().enumerate() {
-                    ui.selectable_value(
-                        &mut self.screen,
-                        i,
-                        format!("{} · {}", i + 1, label(&s.giver)),
-                    );
-                }
-            });
-            let index = self.screen.min(n.screens.len() - 1);
-            let s = &n.screens[index];
-            let recorded = self.connections.prior_menu(index, s);
-            let pick = s.pick();
-            let plan = PLANS.iter().find(|p| p.aspect == n.aspect);
-            let best = if let Some(menu) = recorded {
-                menu.best.clone()
-            } else {
-                plan.and_then(|p| {
-                    let mut d = Decision {
-                        plan: p.key.into(),
-                        kind: kind(&s.giver),
-                        options: s.options.clone(),
-                        ..Default::default()
-                    };
-                    for screen in n.screens.iter().take(index) {
-                        if let Some(o) = screen.pick() {
-                            apply(&mut d.held, o)
-                        }
-                    }
-                    crate::builds::run(p, self.editor.book.selected(), |plan| {
-                        d.rank_for(plan).ok().flatten()
-                    })
-                })
-            };
-            let build = recorded
-                .map(|p| p.build.as_str())
-                .or_else(|| {
-                    self.editor
-                        .book
-                        .selected()
-                        .filter(|x| x.aspect == n.aspect)
-                        .map(|b| b.name.as_str())
-                })
-                .or_else(|| plan.map(|p| p.name))
-                .unwrap_or_default();
-            if let Some(room) = s.room {
-                ui.label(RichText::new(format!("Location {room}")).color(MUTED));
-            }
-            for (i, o) in s.options.iter().enumerate() {
-                let chosen = pick.is_some_and(|x| std::ptr::eq(x, o));
-                Frame::new()
-                    .fill(if chosen { JADE } else { PANEL })
-                    .inner_margin(10.)
-                    .corner_radius(4.)
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.horizontal_wrapped(|ui| {
-                            let (r, _) = ui.allocate_exact_size(Vec2::splat(46.), Sense::hover());
-                            icon(ui, &o.id, r, if chosen { MINT } else { GOLD });
-                            ui.label(
-                                RichText::new(label(&o.id))
-                                    .font(bold(18.))
-                                    .color(if chosen { MINT } else { IVORY }),
-                            );
-                            ui.label(RichText::new(&o.rarity).color(LILAC));
-                            if let Some(old) = &o.replaces {
-                                ui.label(format!("Replaces {}", label(old)));
-                            }
-                            if chosen {
-                                ui.label(RichText::new("Picked").color(MINT));
-                            }
-                        });
-                        if let Some(value) = recorded
-                            .and_then(|p| p.estimates.get(i))
-                            .filter(|v| !v.is_empty())
-                        {
-                            ui.label(RichText::new(value).color(LILAC));
-                        }
-                        if let Some(b) = &best
-                            && b.index == i
-                        {
-                            ui.label(
-                                RichText::new(format!("{}   ·   {}", build, b.reason)).color(GOLD),
-                            );
-                        }
-                    });
-            }
-            if pick.is_none() {
-                ui.label("The checkpoint does not identify a single pick.");
-            }
-            let note = if recorded.is_some() {
-                "Advice as recorded before the pick."
-            } else {
-                "Build preview based on earlier picks. The original menu was unavailable."
-            };
-            ui.label(RichText::new(note).size(14.).color(MUTED));
+            self.choices(ui, n);
             line(ui);
-        } else {
-            ui.label("Only a summary survives for this night.");
         }
-        ui.label(RichText::new("Loadout").font(heading(21.)).color(GOLD));
         ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Loadout").font(heading(19.)).color(GOLD));
+            let mut count = 0;
             for k in n
                 .traits
                 .iter()
                 .filter(|k| k.ends_with("Boon") || k.ends_with("Keepsake") || k.ends_with("Trait"))
             {
-                card(ui, k, "", false, 178.).on_hover_text(k);
+                count += 1;
+                let (r, response) = ui.allocate_exact_size(Vec2::splat(35.), Sense::hover());
+                icon(ui, k, r, LINE);
+                response.on_hover_text(label(k));
+            }
+            if count == 0 {
+                ui.colored_label(MUTED, "No items recorded");
             }
         });
+        if let Some(c) = &n.combat {
+            line(ui);
+            combat(ui, c, self.connections.room_damage());
+        }
     }
 }
 

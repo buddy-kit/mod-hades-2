@@ -80,7 +80,11 @@ impl Prompt {
             Kind::Shop => "Charon’s shop",
         }
     }
+    #[cfg(any(target_os = "macos", test))]
     pub fn detail(&self, i: usize) -> String {
+        self.row_detail(i, true)
+    }
+    pub fn row_detail(&self, i: usize, show_pick: bool) -> String {
         let d = &self.decision;
         let o = &d.options[i];
         let mut tags = vec![];
@@ -105,7 +109,7 @@ impl Prompt {
             .is_some_and(|(cost, g)| *cost > g)
         {
             tags.push("Too costly".into());
-        } else if self.best.as_ref().is_some_and(|a| a.index == i) {
+        } else if show_pick && self.best.as_ref().is_some_and(|a| a.index == i) {
             tags.push("Pick".into());
         }
         if let Some(value) = self.estimates.get(i).filter(|v| !v.is_empty()) {

@@ -252,7 +252,7 @@ impl App {
                             .unwrap_or("");
                         ui.colored_label(MINT, format!("{mark} · mark"));
                         ui.label(
-                            "D-pad · events    Triggers · runs    Back · follow    Bumpers · pages",
+                            "← → events   ↑ ↓ offers   Triggers · runs   Back · follow   Bumpers · pages",
                         );
                     } else if self.tab == Tab::Settings {
                         ui.colored_label(MINT, names.rsplit_once("   ").map_or(names, |s| s.0));
@@ -264,17 +264,19 @@ impl App {
                 });
             });
         }
+        if self.tab == Tab::History && self.connections.drawer && pad.back {
+            self.connections.drawer = false;
+            pad.back = false;
+        }
         if self.tab == Tab::History
             && self.connections.recording_selected()
             && !Popup::is_any_open(ctx)
         {
             match pad.focus.take() {
-                Some(FocusDirection::Left | FocusDirection::Up) => {
-                    self.connections.step_event(-1, &mut self.screen)
-                }
-                Some(FocusDirection::Right | FocusDirection::Down) => {
-                    self.connections.step_event(1, &mut self.screen)
-                }
+                Some(FocusDirection::Up) => self.connections.step_offer(-1, &mut self.screen),
+                Some(FocusDirection::Down) => self.connections.step_offer(1, &mut self.screen),
+                Some(FocusDirection::Left) => self.connections.step_event(-1, &mut self.screen),
+                Some(FocusDirection::Right) => self.connections.step_event(1, &mut self.screen),
                 _ => (),
             }
             if pad.back {
