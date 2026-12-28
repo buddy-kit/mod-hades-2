@@ -725,6 +725,12 @@ pub fn god(id: &str) -> Option<&'static str> {
     }
 }
 pub fn label(id: &str) -> String {
+    if let Some(n) = id
+        .strip_prefix("ClockworkCountdown")
+        .and_then(|s| s.parse::<u32>().ok())
+    {
+        return format!("Clockwork · {n} remaining");
+    }
     if let Some(t) = crate::icons::CATALOG.get().and_then(|c| c.get(id)) {
         return t.name.clone();
     }

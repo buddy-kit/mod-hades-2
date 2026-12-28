@@ -139,6 +139,11 @@ fn stage(content: &Path, base: &Path) -> Result<tempfile::TempDir> {
             include_str!("../observer/details.lua")
         ),
     );
+    let observer = if paths::reveal_chaos() {
+        observer.replace("local revealChaos = false", "local revealChaos = true")
+    } else {
+        observer
+    };
     writeln!(file, "\n{observer}")?;
     Ok(dir)
 }

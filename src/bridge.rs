@@ -226,7 +226,18 @@ fn run(dir: &Path, child: &mut Option<std::process::Child>, once: bool) -> Resul
     let mut tick = 0;
     let input = dir.join("buddy-offer-v1.txt");
     let mut warned = false;
+    let reveal = crate::paths::reveal_chaos();
+    let mut renewed = None::<Instant>;
     loop {
+        if renewed.is_none_or(|t| reveal && t.elapsed() >= Duration::from_secs(2)) {
+            let time = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_secs();
+            let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+            write!(tmp, "{}", if reveal { time } else { 0 })?;
+            tmp.persist(dir.join("buddy-reveal-v1.txt"))?;
+            renewed = Some(Instant::now());
+        }
         if let Some(proc) = child
             && let Some(status) = proc.try_wait()?
         {
@@ -258,6 +269,16 @@ fn run(dir: &Path, child: &mut Option<std::process::Child>, once: bool) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn relative_exit_locations_and_invalid_metadata() {
+        let (p, _) =
+            parse("1|2|door|70/80||A,,,0,,info/X/400/Y/500|B,,,0,15,info/X/900/Y/100/Revealed/1")
+                .unwrap();
+        assert!(p.row_detail(0, false).contains("Lower Left"));
+        assert!(p.row_detail(1, false).contains("Upper Right"));
+        assert!(p.row_detail(1, false).contains("15 HP"));
+        assert!(parse("1|2|door|70/80||A,,,0,,info/X/0/X/2").is_err());
+    }
     #[test]
     fn bridge_matches_only_explicit_aspect() {
         let line =

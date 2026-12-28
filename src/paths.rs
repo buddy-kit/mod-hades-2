@@ -12,6 +12,17 @@ pub fn data() -> Result<PathBuf> {
         .data_local_dir()
         .into())
 }
+pub fn reveal_chaos() -> bool {
+    data().is_ok_and(|base| std::fs::read(base.join("reveal-chaos")).as_deref().ok() == Some(b"1"))
+}
+pub fn set_reveal(on: bool) -> Result<()> {
+    let dir = data()?;
+    std::fs::create_dir_all(&dir)?;
+    let tmp = tempfile::NamedTempFile::new_in(&dir)?;
+    std::io::Write::write_all(&mut tmp.as_file(), if on { b"1" } else { b"0" })?;
+    tmp.persist(dir.join("reveal-chaos"))?;
+    Ok(())
+}
 pub fn art_cache() -> Result<PathBuf> {
     let dir = match std::env::var_os("HADES2_BUDDY_HOME") {
         Some(p) => PathBuf::from(p).join("cache"),

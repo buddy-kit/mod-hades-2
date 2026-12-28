@@ -252,39 +252,19 @@ local function shop(room, gold)
             end
             if onlyGold then
                 if name == "WeaponUpgradeDrop" then name = "WeaponUpgrade" end
-                rows[#rows+1] = name .. ",,,0," .. number(math.ceil(price))
+                rows[#rows+1] = name .. ",,,0," .. number(math.ceil(price)) .. cards.position(GetLocation,key)
             end
         end
     end
     if #rows == 0 or #rows > 12 then return end
-    table.sort(rows)
+    cards.sort(rows)
     return "shop|gold," .. gold .. "|" .. table.concat(rows, "|")
 end
 
+local revealChaos = false
 local function exits(run)
-    if not HasHeroTraitValue or HasHeroTraitValue("HiddenRoomReward") then return end
-    local rows = {}
-    for _, door in pairs(MapState.OfferedExitDoors or {}) do
-        if door.ReadyToUse and not door.Locked and not door.Unavailable then
-            local room = door.Room
-            local cost = door.HealthCost
-            local blocked = cost and run.Hero.Health <= cost
-            local reward = "Hidden"
-            if door.Name == "SecretDoor" then
-                reward = "TrialUpgrade"
-            elseif room and not (room.HideRewardPreview or door.HideRewardPreview
-                or room.NextRoomSet or room.RewardPreviewOverride or room.CageRewards)
-                and door.RewardPreviewIconIds and #door.RewardPreviewIconIds == 1 then
-                reward = id(room.ChosenRewardType)
-                if reward == "Boon" then reward = id(room.ForceLootName) end
-                if reward == "" or reward == "Devotion" then reward = "Hidden" end
-            end
-            rows[#rows+1] = reward .. ",,," .. (blocked and "1" or "0") .. "," .. number(cost)
-        end
-    end
-    if #rows == 0 or #rows > 8 then return end
-    table.sort(rows)
-    return "door|" .. table.concat(rows, "|")
+    local rows=cards.exits(run, MapState, HasHeroTraitValue, GetLocation, revealChaos)
+    if rows then return "door|"..table.concat(rows,"|") end
 end
 
 local menuScreen, menuPicks, menuLoot

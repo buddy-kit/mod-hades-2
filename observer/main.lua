@@ -124,45 +124,38 @@ local function shop()
     local rows = {}
     for _, entry in pairs(store.SpawnedStoreItems) do
         local obj = (game.MapState.ActiveObstacles or {})[entry.ObjectId]
-            or (game.LootObjects or {})[entry.ObjectId]
+            or (game.LootObjects or {})[entry.ObjectId] or (game.MapState.ActiveConsumables or {})[entry.ObjectId]
         local costs = obj and (obj.ResourceCosts or entry.ResourceCosts)
         local price = costs and costs.Money
         local key = obj and id(obj.Name)
         if key and key ~= "" and type(price) == "number" and price >= 0
-            and not obj.Unavailable and not obj.Locked and not obj.Purchased then
+            and not obj.HealthCost and not obj.Unavailable and not obj.Locked and not obj.Purchased then
             local onlyGold = true
             for currency in pairs(costs) do
                 if currency ~= "Money" then onlyGold = false end
             end
             if onlyGold then
                 if key == "WeaponUpgradeDrop" then key = "WeaponUpgrade" end
-                rows[#rows + 1] = key .. ",,,0," .. math.ceil(price)
+                rows[#rows + 1] = key .. ",,,0," .. math.ceil(price) .. cards.position(game.GetLocation,entry.ObjectId)
             end
         end
     end
     if #rows == 0 or #rows > 12 then return end
-    table.sort(rows)
+    cards.sort(rows)
     return snapshot("shop", rows, "gold," .. math.floor(gold))
 end
 
 
 local function doors()
-    if not game.HasHeroTraitValue or game.HasHeroTraitValue("HiddenRoomReward") then return end
-    local rows = {}
-    for _, door in pairs(game.MapState.OfferedExitDoors or {}) do
-        local room = door.Room
-        if door.ReadyToUse and not door.Locked and not door.Unavailable then
-            if not room or room.HideRewardPreview or door.HideRewardPreview or room.RewardPreviewOverride
-                or room.CageRewards or not door.RewardPreviewIconIds or #door.RewardPreviewIconIds ~= 1 then return end
-            local reward = id(room.ChosenRewardType)
-            if reward == "Boon" then reward = id(room.ForceLootName) end
-            if reward == "" or reward == "Devotion" then return end
-            rows[#rows + 1] = reward .. ",,,0"
-        end
+    local reveal = false
+    local file = io.open(dir .. "buddy-reveal-v1.txt","rb")
+    if file then
+        local stamp = tonumber(file:read(16))
+        file:close()
+        if stamp and os and os.time then reveal = math.abs(os.time()-stamp)<6 end
     end
-    if #rows < 2 or #rows > 4 then return end
-    table.sort(rows)
-    return snapshot("door", rows)
+    local rows=cards.exits(game.CurrentRun,game.MapState,game.HasHeroTraitValue,game.GetLocation,reveal)
+    if rows then return snapshot("door",rows) end
 end
 
 local function refresh()

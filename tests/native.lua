@@ -67,7 +67,7 @@ hidden=true
 sample("|none")
 CurrentRun.CurrentRoom.Store={SpawnedStoreItems={{ObjectId=9},{ObjectId=10}}}
 LootObjects={[9]={Name="ZeusUpgrade",ResourceCosts={Money=100}},[10]={Name="HermesUpgrade",ResourceCosts={Money=90,Other=1}}}
-sample("|shop|gold,115|ZeusUpgrade,,,0,100")
+sample("|shop|gold,115|ZeusUpgrade,,,0,100,info/Object/9")
 LootObjects[9].HealthCost=10
 sample("|none")
 LootObjects[9].HealthCost=nil
@@ -137,3 +137,13 @@ local _,element=cards.offer(r,{Data={Name="Test",ActivationRequirements={{Path={
 assert(element==",info/Requires/5/Element/Air/Have/3")
 assert(cards.counters({Traits={{Name="A",RemainingRooms=2}}}).Rooms_A==2)
 before("Native observer passed")
+
+local map={OfferedExitDoors={
+    {ObjectId=1,ReadyToUse=true, Room={ChosenRewardType="Boon",ForceLootName="ZeusUpgrade"}},
+    {ObjectId=2,ReadyToUse=true, Room={RewardPreviewOverride="ClockworkCountdown3"}}}}
+local function masked() return true end
+local function loc(q) return {X=300-q.Id*200,Y=0} end
+assert(not cards.exits(r,map,masked,loc,false))
+local rows=cards.exits(r,map,masked,loc,true)
+assert(rows[1]:find("ClockworkCountdown3") and rows[2]:find("ZeusUpgrade"))
+assert(rows[1]:find("X/9999900") and rows[2]:find("Revealed/1"))

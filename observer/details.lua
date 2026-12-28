@@ -6,7 +6,7 @@ local function key(s)
 end
 
 local function put(t, k, v, scale)
-    if type(v) == "number" and v >= 0 and v <= 10000000 then
+    if type(v) == "number" and v >= 0 and v <= 4294967295 then
         t[#t+1] = k .. "/" .. math.floor(v * (scale or 1) + 0.5)
     elseif not scale and key(v) then
         t[#t+1] = k .. "/" .. v
@@ -108,6 +108,74 @@ function cards.counters(hero, events)
         end
     end
     return next(result) and result
+end
+
+local function coord(v)
+    if type(v)=="number" and math.abs(v)<10000000 then
+        return math.floor(v+0.5)
+    end
+end
+
+function cards.position(get, id, fields)
+    local meta = fields or {}
+    put(meta,"Object",id)
+    if not id then return suffix(meta) end
+    local ok, pos = pcall(get,{Id=id})
+    if id and ok and type(pos)=="table" then
+        local x,y=coord(pos.X),coord(pos.Y)
+        if x and y then
+            -- Offset signed world coordinates for the unsigned wire format.
+            put(meta,"X",x+10000000)
+            put(meta,"Y",y+10000000)
+        end
+    end
+    return suffix(meta)
+end
+
+function cards.sort(rows)
+    table.sort(rows,function(a,b)
+        local ax,ay = a:match("/X/(%d+)/Y/(%d+)")
+        local bx,by = b:match("/X/(%d+)/Y/(%d+)")
+        if ax~=bx then return (tonumber(ax) or math.huge)<(tonumber(bx) or math.huge) end
+        if ay~=by then return tonumber(ay)<tonumber(by) end
+        return a<b
+    end)
+end
+
+function cards.exits(run,map,has,get,reveal)
+    if not has then return end
+    local hidden = has("HiddenRoomReward")
+    if hidden and not reveal then return end
+    local rows = {}
+    for _,door in pairs(map.OfferedExitDoors or {}) do
+        if door.ReadyToUse and not door.Locked and not door.Unavailable then
+            local room, cost = door.Room, door.HealthCost
+            local blocked = cost and run.Hero.Health <= cost
+            local reward,meta = "Hidden",{}
+            if door.Name == "SecretDoor" then
+                reward="TrialUpgrade"
+            elseif room and not (room.NextRoomSet or room.CageRewards) then
+                local preview=key(room.RewardPreviewOverride)
+                local visible=not (room.HideRewardPreview or door.HideRewardPreview)
+                    and door.RewardPreviewIconIds and #door.RewardPreviewIconIds==1
+                if hidden or visible then
+                    if preview and preview:match("^ClockworkCountdown%d+$") then
+                        reward=preview
+                    elseif not room.RewardPreviewOverride or hidden then
+                        reward=key(room.ChosenRewardType)
+                        if reward=="Boon" then reward=key(room.ForceLootName) end
+                        if not reward or reward=="Devotion" then reward="Hidden" end
+                    end
+                    if hidden then put(meta,"Revealed",1) end
+                end
+            end
+            rows[#rows+1]=reward..",,,"..(blocked and "1" or "0")..","..
+                (cost and math.ceil(cost) or "")..cards.position(get,door.ObjectId,meta)
+        end
+    end
+    if #rows==0 or #rows>8 then return end
+    cards.sort(rows)
+    return rows
 end
 
 return cards
