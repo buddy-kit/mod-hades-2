@@ -279,11 +279,13 @@ impl App {
             self.settings.direction = pad.focus.take();
         }
         let step = std::mem::take(&mut pad.step);
-        if step != 0 && !(self.tab == Tab::History && self.connections.remote()) {
+        if step != 0 && !Popup::is_any_open(ctx) {
             match self.tab {
                 Tab::Builds => self.move_plan(step),
+                Tab::History if self.connections.recording_selected() => {
+                    self.connections.step_recording(step, &mut self.screen)
+                }
                 Tab::History => {
-                    self.connections.local();
                     self.night = self
                         .night
                         .saturating_add_signed(step)

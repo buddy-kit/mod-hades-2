@@ -50,7 +50,11 @@ impl App {
                 format!("Time  {t}"),
                 format!("Depth  {}", n.depth.map_or("—".into(), |d| d.to_string())),
                 format!("Fear  {}", n.fear.map_or("—".into(), |v| v.to_string())),
-                format!("{} choices", n.screens.len()),
+                if n.screens.len() == 1 {
+                    "1 choice".into()
+                } else {
+                    format!("{} choices", n.screens.len())
+                },
             ] {
                 ui.add(
                     Button::new(detail)

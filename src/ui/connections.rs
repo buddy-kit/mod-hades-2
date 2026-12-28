@@ -37,6 +37,7 @@ pub(super) struct Connections {
     local_name: String,
     refreshed: Option<Instant>,
     pinned: bool,
+    save_history: bool,
     entries: Vec<(String, PathBuf, SystemTime)>,
     active: Option<PathBuf>,
     last: Option<Instant>,
@@ -45,18 +46,46 @@ pub(super) struct Connections {
     cursor: Option<usize>,
 }
 impl Connections {
+    pub fn local_live(&mut self) -> bool {
+        self.local_name = peers::name();
+        self.scan();
+        self.active
+            .as_ref()
+            .and_then(|p| p.extension())
+            .is_some_and(|s| s == "jsonl")
+    }
     pub fn recording_selected(&self) -> bool {
-        self.remote() || self.active.is_some()
+        !self.save_history
     }
     pub fn remote(&self) -> bool {
         matches!(self.host, Host::Peer(_))
     }
-    pub fn local(&mut self) {
-        self.pinned = false;
-        self.active = None;
+    pub fn step_recording(&mut self, step: isize, screen: &mut usize) {
+        let Some(i) = self
+            .entries
+            .iter()
+            .position(|e| Some(&e.1) == self.active.as_ref())
+        else {
+            return;
+        };
+        let j = i.saturating_add_signed(step).min(self.entries.len() - 1);
+        if i != j {
+            self.select(Some(self.entries[j].1.clone()), true);
+            *screen = 0;
+        }
+    }
+    fn select(&mut self, path: Option<PathBuf>, pinned: bool) {
+        self.save_history = pinned && path.is_none();
+        self.pinned = pinned;
+        self.active = path;
         self.cursor = None;
         self.stamp = None;
         self.frames.clear();
+    }
+    fn reset_source(&mut self) {
+        self.select(None, false);
+        self.entries.clear();
+        self.last = None;
     }
     fn current(&self) -> Option<&peers::devices::Device> {
         let Host::Peer(id) = &self.host else {
@@ -142,8 +171,7 @@ impl Connections {
             });
         if let Some(host) = next {
             self.host = host;
-            self.local();
-            self.last = None;
+            self.reset_source();
             *screen = 0;
             *tab = super::Tab::History;
         }
@@ -398,15 +426,7 @@ impl Connections {
                 self.active = Some(archive);
             }
         }
-        if !self.remote()
-            && !self
-                .entries
-                .iter()
-                .any(|e| Some(&e.1) == self.active.as_ref())
-        {
-            self.active = None;
-        }
-        if self.remote()
+        if !self.save_history
             && (!self.pinned
                 || !self
                     .entries
@@ -451,37 +471,49 @@ impl Connections {
             .entries
             .iter()
             .find(|e| Some(&e.1) == self.active.as_ref())
-            .map_or("Local profile", |e| e.0.as_str());
-        let prev = self.active.clone();
+            .map_or(
+                if self.save_history {
+                    "Game save history"
+                } else {
+                    "Buddy recordings"
+                },
+                |e| e.0.as_str(),
+            );
+        let mut selected = None;
         ComboBox::from_id_salt("Source")
             .selected_text(title)
             .width(ui.available_width().min(360.))
             .show_ui(ui, |ui| {
-                if remote {
-                    if ui
-                        .selectable_label(!self.pinned, "Latest recording")
-                        .clicked()
-                    {
-                        self.pinned = false;
-                        self.active = self.entries.first().map(|e| e.1.clone());
-                    }
-                } else {
-                    ui.selectable_value(&mut self.active, None, "Local profile");
+                if ui
+                    .selectable_label(!self.pinned, "Latest recording")
+                    .clicked()
+                {
+                    selected = Some((self.entries.first().map(|e| e.1.clone()), false));
                 }
                 for (name, path, _) in &self.entries {
                     if ui
-                        .selectable_value(&mut self.active, Some(path.clone()), name)
+                        .selectable_label(self.pinned && self.active.as_ref() == Some(path), name)
                         .clicked()
                     {
-                        self.pinned = true;
+                        selected = Some((Some(path.clone()), true));
+                    }
+                }
+                if !remote {
+                    ui.separator();
+                    if ui
+                        .selectable_label(self.save_history, "Game save history")
+                        .clicked()
+                    {
+                        selected = Some((None, true));
                     }
                 }
             });
-        if self.active != prev {
-            self.cursor = None;
-            self.stamp = None;
-            self.frames.clear();
+        if let Some((path, pinned)) = selected {
+            self.select(path, pinned);
             *screen = 0;
+        }
+        if self.active.is_none() && !self.save_history {
+            ui.label("No Buddy recordings yet. Launch Hades II with the Bridge to record your next night.");
         }
         let active = self.active.as_ref()?;
         let Some((_, _, stamp)) = self.entries.iter().find(|e| e.1 == *active) else {
