@@ -94,6 +94,9 @@ impl App {
             status: "Looking for a checkpoint…".into(),
             ..Default::default()
         };
+        if s.connections.local_live() {
+            s.tab = Tab::History;
+        }
         s.select(
             s.editor
                 .book
@@ -128,7 +131,7 @@ impl App {
                         || self.night == 0 && found != Some(0)
                     {
                         self.night = 0;
-                        if !self.connections.remote() {
+                        if !self.connections.recording_selected() {
                             self.screen = 0;
                         }
                     } else {
@@ -160,14 +163,13 @@ impl App {
             let delta = ctx.input(|i| {
                 i.key_pressed(Key::ArrowDown) as isize - i.key_pressed(Key::ArrowUp) as isize
             });
-            if delta != 0
-                && !Popup::is_any_open(ctx)
-                && !(self.tab == Tab::History && self.connections.remote())
-            {
+            if delta != 0 && !Popup::is_any_open(ctx) {
                 match self.tab {
                     Tab::Builds => self.move_plan(delta),
+                    Tab::History if self.connections.recording_selected() => {
+                        self.connections.step_recording(delta, &mut self.screen)
+                    }
                     Tab::History => {
-                        self.connections.local();
                         let len = self.nights().count();
                         self.night = self
                             .night
@@ -220,7 +222,7 @@ impl App {
                         }
                         if !small
                             && self.tab != Tab::Settings
-                            && !self.connections.remote()
+                            && (self.tab != Tab::History || !self.connections.recording_selected())
                             && ui.available_width() > 200.
                         {
                             ui.add(
@@ -242,8 +244,8 @@ impl App {
                     });
                 }
             });
-        let shelf =
-            self.tab == Tab::Builds || (self.tab == Tab::History && !self.connections.remote());
+        let shelf = self.tab == Tab::Builds
+            || (self.tab == Tab::History && !self.connections.recording_selected());
         if shelf && !small {
             let width = (ctx.content_rect().width() * 0.247).clamp(198., 290.);
             SidePanel::left("shelf")
@@ -293,7 +295,6 @@ impl App {
                         }
                         if next != i {
                             if self.tab == Tab::History {
-                                self.connections.local();
                                 self.night = next;
                                 self.screen = 0
                             } else {
@@ -424,7 +425,6 @@ impl App {
             });
         if let Some(i) = next {
             if history {
-                self.connections.local();
                 self.night = i;
                 self.screen = 0
             } else {

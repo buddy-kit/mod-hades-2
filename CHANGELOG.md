@@ -4,12 +4,16 @@
 
 ### Changed
 
+- Desktop — Chronicle opens on Buddy recordings. Choose Game save history to see nights from the local save separately.
+
 - Desktop — The Mac plugin runs as a single native executable and reads Hades II checkpoints directly.
 
 - Desktop + In-game — Use Caesar Dressing for headings and prefer a locally installed P22 Underground SC Heavy for body text and overlay advice. Both platforms work without the optional font.
 - Desktop — Browse General, Connections and Hades II separately in Settings. Use triggers to switch sections and the D-pad to move or adjust values. Each section remembers the selected row. Find Copy launch command under Hades II.
 
 ### Added
+
+- Desktop + In-game — See saved health and Death Defiance charges. Chronicle also shows charges used in the room when recorded.
 
 - In-game — Follow build and Hammer targets in a click-through Mac overlay and review the last recorded boon selection with local artwork.
 - Desktop + In-game — Start the recorder from Steam with Buddy Bridge and use Buddy’s existing network service. See the saved reward pool and partial exit information where available.
@@ -36,6 +40,8 @@
 - In-game — Test an optional SteamOS observer for ordinary visible exits and choice screens with an existing Hell2Modding profile. The native checkpoint reader remains independent.
 
 ### Fixed
+
+- Desktop — Include devices with confirmed Buddy pairings in other games. Recording access still requires separate consent.
 
 - Desktop + In-game — Read the equipped Aspect and boons from the hero when the trait cache omits active items. Skip build targets that would displace a held core boon.
 

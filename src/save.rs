@@ -20,7 +20,12 @@ impl Field {
     fn child(self, key: &str) -> Self {
         use Field::*;
         match (self, key) {
-            (Root, "Revision") | (Hero, "Weapons" | "Traits" | "Health" | "MaxHealth") => All,
+            (Root, "Revision")
+            | (
+                Hero,
+                "Weapons" | "Traits" | "Health" | "MaxHealth" | "LastStands" | "MaxLastStands"
+                | "LastStandsUsed",
+            ) => All,
             (Root, "GameState") => Game,
             (Game, "RunHistory") => History,
             (Root, "CurrentRun") | (History, _) => Run,
@@ -29,7 +34,7 @@ impl Field {
             (
                 Room,
                 "ChosenRewardType" | "ForceLootName" | "ExitsUnlocked" | "OfferedRewards"
-                | "ExitDoorRooms" | "UnavailableDoors",
+                | "ExitDoorRooms" | "UnavailableDoors" | "LastStandsUsed",
             ) => All,
             (Run, "NextRewardStoreName") => All,
             (

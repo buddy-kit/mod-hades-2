@@ -47,6 +47,14 @@ pub struct Night {
     pub route: String,
     pub seconds: Option<u32>,
     pub fear: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub health: Option<[u32; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defiance: Option<[u32; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spent_here: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spent_total: Option<u32>,
     pub depth: Option<u32>,
     pub outcome: String,
     pub traits: Vec<String>,
@@ -218,7 +226,23 @@ fn night(number: u32, r: &Value) -> Night {
         (true, Some("RunProgress")) => Some("Run progress".into()),
         _ => None,
     };
+    let health = num(&hero["Health"])
+        .zip(num(&hero["MaxHealth"]))
+        .filter(|&(_, max)| max > 0)
+        .map(|(hp, max)| [hp, max]);
+    let defiance = hero["LastStands"]
+        .as_object()
+        .zip(num(&hero["MaxLastStands"]))
+        .map(|(t, max)| [t.len() as u32, max]);
+    let spent_here = room["LastStandsUsed"].as_object().and_then(|t| {
+        t.values()
+            .try_fold(0_u32, |sum, v| sum.checked_add(num(v)?))
+    });
     Night {
+        health,
+        defiance,
+        spent_here,
+        spent_total: num(&hero["LastStandsUsed"]),
         reward,
         next_pool,
         exits,
@@ -326,6 +350,25 @@ mod tests {
         assert_eq!(night(1, &r).exits, ["Chaos Gate"]);
         r["CurrentRoom"]["ExitsUnlocked"] = json!(false);
         assert!(night(1, &r).exits.is_empty());
+    }
+    #[test]
+    fn defiance_counts_preserve_missing_and_restored_lives() {
+        let before = night(1, &json!({}));
+        assert_eq!(
+            (before.health, before.defiance, before.spent_here),
+            (None, None, None)
+        );
+        let n = night(
+            1,
+            &json!({"Hero":{"Health":18,"MaxHealth":85,"LastStands":{"3":{}},"MaxLastStands":3,"LastStandsUsed":4},
+            "CurrentRoom":{"LastStandsUsed":{"First":1,"Second":1}}}),
+        );
+        assert_eq!(n.health, Some([18, 85]));
+        assert_eq!(n.defiance, Some([1, 3]));
+        assert_eq!(n.spent_here, Some(2));
+        assert_eq!(n.spent_total, Some(4));
+        let n = night(1, &json!({"Hero":{"LastStands":{},"MaxLastStands":3}}));
+        assert_eq!(n.defiance, Some([0, 3]));
     }
     #[test]
     fn no_fabricated_pick() {

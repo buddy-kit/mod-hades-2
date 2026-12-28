@@ -89,3 +89,37 @@ fn shared_names_and_separate_access() -> anyhow::Result<()> {
     assert_eq!(list(&h, "Mac")?.len(), 1);
     Ok(())
 }
+
+#[test]
+fn confirmed_pair_in_another_game_appears_without_recording_access() -> anyhow::Result<()> {
+    use buddy_net::replica::{Access, DeviceStore};
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    let store = DeviceStore::at(root.join("devices"));
+    let mut lib = crate::recordings::library(root);
+    lib.protocol = b"other-game";
+    let other = Replica::new(root.join("other"), lib).with_devices(store.clone())?;
+    let h =
+        Replica::new(root.join("hades"), crate::recordings::library(root)).with_devices(store)?;
+    let id = iroh::SecretKey::generate().public().to_string();
+    other.set(&id, Access::Pair)?;
+    assert!(list(&h, "Mac")?.is_empty());
+    let games = root.join("devices/games");
+    let pair = std::fs::read_dir(games)?
+        .flatten()
+        .map(|dir| dir.path().join("pair").join(&id))
+        .find(|f| f.is_file())
+        .unwrap();
+    std::fs::write(pair, b"1")?;
+    let names = root.join("devices/names");
+    std::fs::create_dir_all(&names)?;
+    std::fs::write(names.join(&id), "Deck")?;
+    let rows = list(&h, "Mac")?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].label, "Deck");
+    assert_eq!(rows[0].status(), "Hades II off");
+    assert!(rows[0].trusted && !h.configured());
+    other.forget_device(&id)?;
+    assert!(list(&h, "Mac")?.is_empty());
+    Ok(())
+}

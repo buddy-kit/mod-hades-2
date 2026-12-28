@@ -7,7 +7,9 @@ use crate::{
 use egui::*;
 impl App {
     pub(super) fn history(&mut self, ui: &mut Ui) {
-        let from = self.connections.source(ui, &mut self.screen);
+        let from = self
+            .connections
+            .source(ui, &mut self.screen, self.profile.current.as_ref());
         if from.is_none() && self.connections.recording_selected() {
             return;
         }
@@ -35,6 +37,28 @@ impl App {
             .font(heading(19.))
             .color(MINT),
         );
+        if n.health.is_some() || n.defiance.is_some() {
+            ui.horizontal_wrapped(|ui| {
+                if let Some([hp, max]) = n.health {
+                    ui.label(
+                        RichText::new(format!("Health  {hp}/{max}")).color(if hp <= max / 3 {
+                            GOLD
+                        } else {
+                            IVORY
+                        }),
+                    );
+                }
+                if let Some([left, max]) = n.defiance {
+                    ui.label(
+                        RichText::new(format!("Death Defiance  {left}/{max}"))
+                            .color(if left == 0 { GOLD } else { MINT }),
+                    );
+                }
+                if let Some(count) = n.spent_here.filter(|n| *n > 0) {
+                    ui.label(RichText::new(format!("{count} used this room")).color(GOLD));
+                }
+            });
+        }
         if let Some(g) = &n.reward {
             ui.label(format!("Room reward  ·  {g}"));
         }
@@ -50,7 +74,11 @@ impl App {
                 format!("Time  {t}"),
                 format!("Depth  {}", n.depth.map_or("—".into(), |d| d.to_string())),
                 format!("Fear  {}", n.fear.map_or("—".into(), |v| v.to_string())),
-                format!("{} choices", n.screens.len()),
+                if n.screens.len() == 1 {
+                    "1 choice".into()
+                } else {
+                    format!("{} choices", n.screens.len())
+                },
             ] {
                 ui.add(
                     Button::new(detail)

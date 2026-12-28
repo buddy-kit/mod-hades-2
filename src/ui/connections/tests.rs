@@ -46,7 +46,7 @@ fn filter_before_sync_and_follow_live_rollover() -> anyhow::Result<()> {
     c.scan_library(dir.path());
     assert_eq!(c.active.as_ref(), Some(&next));
     c.host = Host::Local;
-    c.local();
+    c.reset_source();
     c.scan_library(dir.path());
     assert_eq!(c.entries.len(), 1);
     assert!(c.entries[0].1.starts_with(lib.originals));
@@ -119,4 +119,63 @@ fn header_opens_trusted_device_before_first_recording() {
         assert!(body.iter().any(|(s, _)| s == "Share & follow Hades II"));
         assert!(!body.iter().any(|(s, _)| s.contains("first saved night")));
     }
+}
+
+#[test]
+fn chronicle_defaults_to_recordings_and_keeps_game_history_opt_in() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let lib = recordings::library(dir.path());
+    fs::create_dir_all(&lib.originals)?;
+    let mut c = Connections::default();
+    c.scan_library(dir.path());
+    assert!(c.recording_selected() && c.active.is_none());
+    let live = lib.originals.join("night-first1.jsonl");
+    let archive = lib.originals.join("night-older1.archive");
+    fs::write(&live, [])?;
+    fs::write(&archive, [])?;
+    c.scan_library(dir.path());
+    assert_eq!(c.active.as_ref(), Some(&live));
+    let mut screen = 3;
+    c.step_recording(1, &mut screen);
+    assert_eq!(screen, 0);
+    c.scan_library(dir.path());
+    assert_eq!(c.active.as_ref(), Some(&archive));
+    c.select(None, true);
+    c.scan_library(dir.path());
+    assert!(!c.recording_selected() && c.active.is_none());
+    c.reset_source();
+    c.scan_library(dir.path());
+    assert_eq!(c.active.as_ref(), Some(&live));
+    Ok(())
+}
+
+#[test]
+fn current_save_can_only_fill_the_same_checkpoint() {
+    let n = Night {
+        number: 8,
+        revision: 7,
+        weapon: "WeaponTorch".into(),
+        seconds: Some(106),
+        depth: Some(6),
+        outcome: "Checkpoint".into(),
+        ..Default::default()
+    };
+    let mut live = Night {
+        aspect: "TorchDetonateAspect".into(),
+        health: Some([85, 85]),
+        ..n.clone()
+    };
+    assert!(matching_checkpoint(&n, &live));
+    live.seconds = Some(107);
+    assert!(!matching_checkpoint(&n, &live));
+    live.seconds = n.seconds;
+    live.depth = Some(7);
+    assert!(!matching_checkpoint(&n, &live));
+    live.depth = n.depth;
+    live.screens.push(crate::model::Screen {
+        room: n.depth,
+        giver: "DemeterUpgrade".into(),
+        options: vec![],
+    });
+    assert!(!matching_checkpoint(&n, &live));
 }
