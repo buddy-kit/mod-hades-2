@@ -71,6 +71,12 @@ fn event(n: &Night, prev: Option<&Night>) -> (String, Color32) {
     {
         return (format!("Health  {}/{}", b[0], b[1]), IVORY);
     }
+    if let Some((old, current)) = prev.and_then(|p| p.combat.as_ref()).zip(n.combat.as_ref()) {
+        let delta = current.total() - old.total();
+        if delta > 0.0 {
+            return (format!("{delta:.0} damage dealt"), MINT);
+        }
+    }
     if let Some(reward) = &n.reward {
         return (reward.clone(), MUTED);
     }
@@ -105,6 +111,27 @@ fn positions(rows: &[Night]) -> Vec<f32> {
 }
 
 impl Connections {
+    pub(crate) fn room_damage(&self) -> Option<(f64, Option<f64>)> {
+        if self.active.is_none() || self.save_history {
+            return None;
+        }
+        let i = self.index();
+        let n = self.frames.get(i)?;
+        let end = n.combat.as_ref()?;
+        let start = self.frames[..=i]
+            .iter()
+            .rev()
+            .take_while(|r| r.depth == n.depth && r.number == n.number)
+            .filter_map(|r| r.combat.as_ref())
+            .last()?;
+        let dealt = end.total() - start.total();
+        let taken = end
+            .taken
+            .zip(start.taken)
+            .map(|(e, s)| e - s)
+            .filter(|n| *n >= 0.);
+        (dealt > 0. || taken.is_some_and(|n| n > 0.)).then_some((dealt.max(0.), taken))
+    }
     fn index(&self) -> usize {
         let end = self.frames.len().saturating_sub(1);
         self.cursor.unwrap_or(end).min(end)
