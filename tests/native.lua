@@ -75,4 +75,31 @@ LootObjects[9].Purchased=true
 sample("|none")
 CurrentRun=nil
 sample("|idle")
+local function passthrough(...) return ... end
+DamageEnemy, DamageHero = passthrough, passthrough
+ManaDelta = function(change)
+    CurrentRun.Hero.Mana = math.min(100, CurrentRun.Hero.Mana + change)
+    return nil, change, nil
+end
+CurrentRun={Hero={Traits={}, Health=50, MaxHealth=100, Mana=80, MaxMana=100},
+    DamageDealtByHeroRecord={}, CurrentRoom={Name="F_Combat04"}, RunDepthCache=4}
+sample("|none")
+local hero = CurrentRun.Hero
+local hit = {AttackerTable=hero, DamageAmount=90, SourceProjectile="MassiveSlamBlast", IsCrit=true}
+local _,saved = DamageEnemy({},hit)
+assert(saved==hit and hit.DamageAmount==90)
+DamageEnemy({},{AttackerTable={},DamageAmount=90})
+DamageHero(hero,{DamageAmount=3})
+DamageHero(hero,{DamageAmount=15,PureDamage=true})
+DamageHero(hero,{DamageAmount=40,HealthProtected=true})
+assert(select("#",ManaDelta(-30))==3)
+local x,y,z = ManaDelta(80)
+assert(x==nil and y==80 and z==nil)
+sample("|none")
+local stats=frames[#frames]
+assert(stats:find("Hits/10") and stats:find("Crits/10") and stats:find("BlastHits/10"), stats)
+assert(stats:find("Wounds/10") and stats:find("Shave4/20") and stats:find("Shave1/10"),stats)
+assert(stats:find("Spent/300") and stats:find("Gained/500"),stats)
+CurrentRun=nil
+sample("|idle")
 before("Native observer passed")

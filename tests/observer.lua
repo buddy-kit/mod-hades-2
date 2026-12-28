@@ -102,3 +102,17 @@ assert(advise():find("90 gold left"))
 game.LeaveRoom()
 assert(not frame())
 print("Observer passed priced store, purchase and reroll budget checks")
+game.CurrentRun.Hero={Traits={{Name="TorchDetonateAspect"}},Health=15,MaxHealth=100,MaxMana=140}
+game.CurrentRun.DamageDealtByHeroRecord={ProjectileTorchGhost=500,ProjectileTorchGhostExplosion=500}
+screen.Components.PurchaseButton1.Data={Name="ApolloWeaponBoon",AddOutgoingDamageModifiers={ValidWeaponMultiplier=1.4}}
+screen.Components.PurchaseButton2.Data={Name="ManaToHealthBoon",Rarity="Common"}
+game.CreateBoonLootButtons(screen,{Name="TestUpgrade",UpgradeOptions={{},{}}})
+assert(not frame())
+local advice=advise()
+assert(advice:find("Uncanny Fortitude") and advice:find("20.0%%") and advice:find("28 max HP"),advice)
+game.CurrentRun.Hero.Health=100
+assert(not frame())
+assert(advise():find("Nova Strike"))
+game.CloseUpgradeChoiceScreen()
+assert(not frame())
+print("Observer passed combat scoring and defensive priority")

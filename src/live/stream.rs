@@ -133,10 +133,33 @@ fn bounded_stream_preserves_order_and_handles_unknown_aspects() {
     };
     assert_eq!(n.spent_here, Some(2));
     let p = n.live.as_mut().unwrap().prompt.as_mut().unwrap();
-    p.evaluate(None, None);
+    p.evaluate(None, None, None, None);
     assert_eq!(p.best.as_ref().unwrap().index, 2);
     assert_eq!(p.detail(1), "27 HP  ·  Locked");
     assert_eq!(p.title(), "Exits");
     let Update::Frame(n)=parse("1|F_Opening01|1|0|30/30|0/||0|0|0|0||DummyWeaponStaff,VanillaState|boon|DemeterWeaponBoon,Common,,0|DemeterSpecialBoon,Common,,0|DemeterManaBoon,Common,,0").unwrap() else { panic!() };
     assert_eq!(n.live.unwrap().prompt.unwrap().decision.options.len(), 3);
+}
+
+#[test]
+fn menu_capture_keeps_combat_as_of_offer() {
+    let base = "278|F_Combat02|5|81|25/90|0/3|3|1|50|0|2|ZeusWeaponBoon|TorchDetonateAspect,ZeusWeaponBoon|";
+    let rows = "boon|ManaToHealthBoon,Common,,0|ZeusSprintBoon,Rare,,0";
+    for (stats, expected) in [
+        (
+            "c2,ProjectileTorchGhost/8215,,,WeaponTorch/60,120,110,30,0|",
+            true,
+        ),
+        ("c2,broken|", false),
+        ("", false),
+    ] {
+        let Update::Frame(mut n) = parse(&format!("{base}{stats}{rows}")).unwrap() else {
+            panic!()
+        };
+        let p = n.live.as_mut().unwrap().prompt.as_mut().unwrap();
+        p.evaluate(None, n.defiance, n.combat.as_ref(), None);
+        assert_eq!(n.combat.is_some(), expected);
+        assert_eq!(p.best.is_some(), expected);
+        assert_eq!(p.decision.options.len(), 2);
+    }
 }

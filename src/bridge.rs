@@ -132,9 +132,14 @@ pub fn parse(line: &str) -> Result<(crate::live::Prompt, Option<crate::combat::C
     ))
 }
 fn response(line: &str) -> Result<String> {
-    let (mut prompt, _combat) = parse(line)?;
+    let (mut prompt, combat) = parse(line)?;
     prompt.decision.selected()?;
-    prompt.evaluate(crate::peers::overlay().as_ref(), None);
+    prompt.evaluate(
+        crate::peers::overlay().as_ref(),
+        None,
+        combat.as_ref(),
+        None,
+    );
     Ok(prompt.message())
 }
 fn step(dir: &Path, tick: u64) -> Result<()> {

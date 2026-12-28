@@ -15,6 +15,8 @@ pub struct Combat {
     pub max_mana: Option<u32>,
     pub mana: Option<u32>,
     pub armor: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session: Option<Counts>,
 }
 
 fn key(k: &str) -> bool {
@@ -27,7 +29,7 @@ fn valid(map: &Counts) -> bool {
 impl Combat {
     pub fn valid(&self) -> bool {
         valid(&self.dealt)
-            && [&self.incoming, &self.attackers, &self.fired]
+            && [&self.incoming, &self.attackers, &self.fired, &self.session]
                 .into_iter()
                 .flatten()
                 .all(valid)
@@ -62,6 +64,7 @@ impl Combat {
             max_mana: stat("MaxMana"),
             mana: stat("Mana"),
             armor: stat("HealthBuffer"),
+            session: None,
         };
         c.valid().then_some(c)
     }
@@ -91,6 +94,7 @@ impl Combat {
             max_mana: f.next()?.parse().ok(),
             mana: f.next()?.parse().ok(),
             armor: f.next()?.parse().ok(),
+            session: f.next().and_then(map),
         };
         (f.next().is_none() && c.valid()).then_some(c)
     }
@@ -128,6 +132,112 @@ impl Window {
             .collect();
         (diff.values().sum::<f64>() >= 500.).then_some(diff)
     }
+}
+
+// Each source contributes once. Keep triggered effects separate from the enabling hit.
+fn group(id: &str) -> &'static str {
+    match id {
+        "ProjectileTorchGhostExplosion" | "ProjectileTorchGhostLargeExplosion" => "Moros blasts",
+        "ProjectileTorchBall"
+        | "ProjectileTorchGhost"
+        | "WeaponTorch"
+        | "WeaponStaffSwing"
+        | "WeaponStaffSwing2"
+        | "WeaponStaffSwing3"
+        | "WeaponDagger"
+        | "WeaponDagger2"
+        | "WeaponDaggerMultiStab"
+        | "WeaponDaggerDouble"
+        | "WeaponAxe"
+        | "WeaponAxe2"
+        | "ProjectileAxeOverhead"
+        | "HammerAxeNova"
+        | "WeaponLob"
+        | "ProjectileLob"
+        | "WeaponLobPulse"
+        | "WeaponSuit"
+        | "WeaponSuit2"
+        | "ProjectileSuit"
+        | "ProjectileSuit2"
+        | "WeaponSuitDouble" => "Attack",
+        "ProjectileTorchGhostLarge"
+        | "ProjectileTorchGhostLargeSplit"
+        | "ProjectileTorchWave"
+        | "ProjectileTorchWaveSplit"
+        | "ProjectileTorchBallEos"
+        | "ProjectileTorchSupayBallEx"
+        | "WeaponStaffSwing5"
+        | "ProjectileSwing5"
+        | "WeaponDagger5"
+        | "WeaponAxeSpin"
+        | "ProjectileLobCharged"
+        | "WeaponLobChargedPulse"
+        | "ProjectileLobOverheat"
+        | "WeaponSuitCharged"
+        | "ProjectileSuitCharged" => "Ω Attack",
+        "WeaponTorchSpecial"
+        | "ProjectileTorchOrbit"
+        | "WeaponStaffBall"
+        | "ProjectileStaffBall"
+        | "WeaponDaggerThrow"
+        | "ProjectileDaggerThrow"
+        | "WeaponAxeSpecial"
+        | "ProjectileAxeSpecial"
+        | "WeaponLobSpecial"
+        | "ProjectileThrow"
+        | "WeaponSuitRanged"
+        | "ProjectileSuitRangedGuided"
+        | "ProjectileSuitGrenade"
+        | "ProjectileSuitGrenadeStraight" => "Special",
+        "ProjectileTorchOrbitEx"
+        | "ProjectileStaffBallCharged"
+        | "ProjectileDaggerThrowCharged"
+        | "WeaponAxeSpecialSwing"
+        | "ProjectileAxeBlock2"
+        | "ProjectileThrowCharged"
+        | "ProjectileSuitRangedCharged"
+        | "ProjectileSuitBomb"
+        | "ProjectileSuitBombStraight" => "Ω Special",
+        "WeaponStaffDash" | "WeaponDaggerDash" | "WeaponAxeDash" | "WeaponSuitDash"
+        | "ProjectileSuitDash" => "Dash-Strike",
+        "WeaponCast"
+        | "WeaponAnywhereCast"
+        | "ProjectileCast"
+        | "DemeterCastBlast"
+        | "ZeusCastStrike"
+        | "ProjectileCastFireball"
+        | "PoseidonCast"
+        | "ApolloSingleCastStrike"
+        | "ApolloCast"
+        | "ApolloCastRapid"
+        | "HeraCastDamageProjectile"
+        | "AphroditeCastProjectile"
+        | "ProjectileCastLob" => "Cast",
+        "MassiveSlamBlast"
+        | "MassiveSlamBlastCast"
+        | "HephSprintBlast"
+        | "HephLeapBlast"
+        | "HephCastBlast" => "Hephaestus blasts",
+        "ZeusEchoStrike" => "Blitz",
+        "ZeusZeroManaStrike" => "Power Surge",
+        "ArtemisSupportingFire" => "Supporting Fire",
+        "ProjectileAresSwordWake" => "Stabbing Rush",
+        s if s.contains("Familiar") => "Familiar",
+        s if s.starts_with("Destructible") => "Environment",
+        _ => "Other",
+    }
+}
+
+pub fn breakdown(counts: &Counts) -> Vec<(&'static str, f64)> {
+    let mut grouped = BTreeMap::new();
+    for (id, &amount) in counts {
+        if amount > 0. {
+            *grouped.entry(group(id)).or_insert(0.) += amount;
+        }
+    }
+    let mut rows: Vec<_> = grouped.into_iter().collect();
+    rows.sort_by(|a, b| b.1.total_cmp(&a.1));
+    rows
 }
 
 #[cfg(test)]

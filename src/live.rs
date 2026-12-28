@@ -22,15 +22,25 @@ pub struct Prompt {
     pub build: String,
     pub best: Option<Advice>,
     pub hint: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub estimates: Vec<String>,
 }
 impl Prompt {
-    pub fn evaluate(&mut self, custom: Option<&builds::Build>, defiance: Option<[u32; 2]>) {
+    pub fn evaluate(
+        &mut self,
+        custom: Option<&builds::Build>,
+        defiance: Option<[u32; 2]>,
+        combat: Option<&crate::combat::Combat>,
+        recent: Option<&crate::combat::Counts>,
+    ) {
         let d = &self.decision;
         let Ok(plan) = d.selected() else { return };
         builds::run(plan, custom, |p| {
             self.build = p.name.into();
-            self.best = d.rank_with_defiance(p, defiance).ok().flatten();
-            self.hint = if self.best.is_none() {
+            let impacts = crate::advisor::impact::assess(d, combat, recent, defiance);
+            self.best = d.rank_with_impact(p, defiance, &impacts).ok().flatten();
+            self.estimates = impacts.iter().map(|v| v.detail.clone()).collect();
+            self.hint = if self.best.is_none() && impacts.iter().all(|v| v.points == 0) {
                 self.reroll
                     .and_then(|(rolls, cost)| d.reroll(p, rolls, cost))
             } else {
@@ -40,7 +50,16 @@ impl Prompt {
     }
     pub fn message(&self) -> String {
         if let Some(a) = &self.best {
-            format!("{}   /   {}\n{}", self.build, a.title, a.reason)
+            let mut message = format!("{}   /   {}\n{}", self.build, a.title, a.reason);
+            for (row, value) in self.decision.options.iter().zip(&self.estimates).take(4) {
+                if !value.is_empty() {
+                    let line = format!("\n{} · {value}", crate::plans::label(&row.id));
+                    if message.len() + line.len() <= 500 {
+                        message.push_str(&line)
+                    }
+                }
+            }
+            message
         } else if let Some(s) = &self.hint {
             format!("{}   /   Reroll\n{s}", self.build)
         } else {
@@ -82,7 +101,10 @@ impl Prompt {
         {
             tags.push("Too costly".into());
         } else if self.best.as_ref().is_some_and(|a| a.index == i) {
-            tags.push("Build pick".into());
+            tags.push("Pick".into());
+        }
+        if let Some(value) = self.estimates.get(i).filter(|v| !v.is_empty()) {
+            tags.push(value.clone());
         }
         tags.join("  ·  ")
     }

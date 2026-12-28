@@ -60,6 +60,8 @@ pub fn read(f: &File) -> Result<Vec<Night>> {
                             && d.held.len() <= 512
                             && d.prices.len() <= 32
                             && p.health_costs.len() <= 32
+                            && p.estimates.len() <= d.options.len()
+                            && p.estimates.iter().all(|s| s.len() <= 160)
                             && p.best.as_ref().is_none_or(|a| a.index < d.options.len())
                     })
                 && n.screens.len() <= 256

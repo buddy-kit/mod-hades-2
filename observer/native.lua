@@ -10,6 +10,77 @@ local function number(n)
     return tostring(math.max(0, math.floor(n)))
 end
 
+-- Session totals stay outside game tables and reset when CurrentRun changes.
+local observed, events, enemyHook, heroHook, manaHook
+local function enemy(_, hit)
+    if not events or observed ~= CurrentRun or hit.AttackerTable ~= observed.Hero
+        or not hit.DamageAmount or hit.DamageAmount <= 0 then return end
+    events.Hits = events.Hits + 1
+    if hit.IsCrit then events.Crits = events.Crits + 1 end
+    if hit.IsDoubleDamage then events.Doubles = events.Doubles + 1 end
+    local source = hit.SourceProjectile
+    if source == "MassiveSlamBlast" or source == "MassiveSlamBlastCast"
+        or source == "HephSprintBlast" or source == "HephLeapBlast" then
+        events.BlastHits = events.BlastHits + 1
+    end
+end
+local function incoming(victim, hit)
+    if not events or observed ~= CurrentRun or victim ~= observed.Hero or hit.PureDamage
+        or hit.HealthProtected or not hit.DamageAmount or hit.DamageAmount <= 0 then return end
+    events.Wounds = events.Wounds + 1
+    for i = 1, 4 do
+        local key = "Shave" .. i
+        events[key] = (events[key] or 0) + math.min(i, math.max(0, hit.DamageAmount - 1))
+    end
+end
+local function track(fn, observe)
+    return function(...)
+        pcall(observe, ...)
+        return fn(...)
+    end
+end
+local function magick(run, before)
+    if events and observed == run and run == CurrentRun and before then
+        local delta = run.Hero.Mana - before
+        events.Spent = events.Spent + math.max(0, -delta)
+        events.Gained = events.Gained + math.max(0, delta)
+    end
+end
+local function afterMana(run, before, ...)
+    pcall(magick, run, before)
+    return ...
+end
+local function start(run)
+    if observed == run then return end
+    observed, events = run, {}
+    if type(DamageEnemy) == "function" then
+        if not enemyHook then
+            enemyHook = track(DamageEnemy, enemy)
+            DamageEnemy = enemyHook
+        end
+        events.Hits, events.Crits, events.Doubles, events.BlastHits = 0, 0, 0, 0
+    end
+    if type(DamageHero) == "function" then
+        if not heroHook then
+            heroHook = track(DamageHero, incoming)
+            DamageHero = heroHook
+        end
+        events.Wounds = 0
+    end
+    if type(ManaDelta) == "function" then
+        if not manaHook then
+            local base = ManaDelta
+            manaHook = function(...)
+                local current = CurrentRun
+                local before = current and current.Hero and current.Hero.Mana
+                return afterMana(current, before, base(...))
+            end
+            ManaDelta = manaHook
+        end
+        events.Spent, events.Gained = 0, 0
+    end
+end
+
 -- Only stable identifiers and tenths of damage cross the observer boundary.
 local function combat(run)
     local function encode(t)
@@ -33,6 +104,7 @@ local function combat(run)
     local row = table.concat({"c2", dealt, encode(run.DamageDealtByEnemiesRecord),
         encode(run.DamageTakenFromRecord), encode(run.WeaponsFiredRecord),
         stat(run.TotalDamageTaken, 10), stat(h.MaxMana), stat(h.Mana), stat(h.HealthBuffer)}, ",")
+    if events and next(events) then row = row .. "," .. encode(events) end
     if #row <= 8192 then return row end
 end
 
@@ -134,7 +206,11 @@ local function snapshot()
     local hero, room = run and run.Hero, run and run.CurrentRoom
     if CurrentHubRoom or not hero or not room or not run.RunDepthCache or hero.IsDead or run.Cleared
         or (HubRoomData and HubRoomData[room.Name])
-        or not GameState or not MapState or room.RoomSetName == "Hub" then return "idle" end
+        or not GameState or not MapState or room.RoomSetName == "Hub" then
+        observed, events, menuScreen, menuLoot = nil, nil, nil, nil
+        return "idle"
+    end
+    start(run)
     local held, left, used = {}, 0, 0
     for _, trait in pairs(hero.Traits or {}) do
         if type(trait) == "table" and id(trait.Name) ~= "" then held[#held+1] = trait.Name end
