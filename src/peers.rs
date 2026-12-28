@@ -241,11 +241,11 @@ impl Drop for Worker {
         }
     }
 }
-pub fn background() -> Worker {
+pub fn background(sync: bool) -> Worker {
     let (tx, rx) = std::sync::mpsc::channel::<()>();
     let job = thread::spawn(move || {
         let Ok(root) = paths::data() else { return };
-        let peer = replica().ok();
+        let peer = sync.then(|| replica().ok()).flatten();
         let mut recorder = None;
         let mut watch = crate::collector::Watch::default();
         loop {

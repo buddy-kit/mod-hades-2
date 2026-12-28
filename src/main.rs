@@ -6,6 +6,8 @@ mod fonts;
 #[cfg(target_os = "linux")]
 mod hud;
 mod icons;
+#[cfg(target_os = "macos")]
+mod mac_hud;
 mod model;
 mod paths;
 mod peers;
@@ -40,22 +42,35 @@ fn main() -> Result<()> {
         }
         Some("--buddy-network-v1") => peers::host()?,
         Some("--peers") => peers::command(&args[1..])?,
-        Some("--play") if args.get(1).is_some_and(|s| s == "--") => {
-            let mut game = std::process::Command::new(args.get(2).context("missing game command")?)
-                .args(&args[3..])
-                .spawn()?;
-            let recorder = peers::background();
+        Some("play" | "--play") if args.get(1).is_some_and(|s| s == "--") => {
+            let command = args.get(2).context("missing game command")?;
+            let path = std::path::PathBuf::from(command);
+            #[cfg(target_os = "macos")]
+            let path = if path.ends_with("Hades II.app") && path.is_dir() {
+                path.join("Contents/MacOS/Hades II")
+            } else {
+                path
+            };
+            let game = std::process::Command::new(path).args(&args[3..]).spawn()?;
+            let recorder = peers::background(false);
+            #[cfg(target_os = "macos")]
+            let status = mac_hud::wait(game)?;
+            #[cfg(not(target_os = "macos"))]
+            let mut game = game;
             #[cfg(target_os = "linux")]
             if std::env::var_os("HADES2_HEADLESS").is_none() {
                 hud::start();
             }
+            #[cfg(not(target_os = "macos"))]
             let status = game.wait()?;
             drop(recorder);
             anyhow::ensure!(status.success(), "game exited with {status}");
         }
+        #[cfg(target_os = "macos")]
+        Some("--hud-preview") => mac_hud::preview()?,
         Some("--bridge") => {
             icons::cache::init_catalog();
-            let _recorder = (!args.iter().any(|a| a == "--once")).then(peers::background);
+            let _recorder = (!args.iter().any(|a| a == "--once")).then(|| peers::background(false));
             bridge::serve(&args[1..])?
         }
         Some("--buddy-plugin-ui") => ui::serve()?,
