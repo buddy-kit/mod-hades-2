@@ -383,7 +383,7 @@ impl App {
             #[cfg(target_os = "macos")]
             note(
                 ui,
-                "Show live choices and build targets. Buddy uses a temporary script copy for this launch and falls back to saved picks if disconnected.",
+                "Show choices and build targets during a run. The live overlay hides when game events stop. Checkpoint mode waits for a new save.",
             );
             note(
                 ui,

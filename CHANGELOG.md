@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- In-game — Keep the overlay hidden at startup and in the Crossroads. Expired Mac telemetry no longer shows build targets from a previous checkpoint.
+- In-game — Restore map discovery on Mac by staging real directories. Unsupported volumes use checkpoint mode.
+
 ### Changed
 
 - Desktop + In-game — Match Mac events to the room and pick history. Launching to the title screen alone no longer records a pre-existing checkpoint.
