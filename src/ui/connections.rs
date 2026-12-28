@@ -27,6 +27,9 @@ pub(super) struct Connections {
     peer: Option<Replica>,
     code: String,
     invite: Option<Published>,
+    pending: Option<buddy_net::replica::PairRequest>,
+    checking: Option<Receiver<Option<buddy_net::replica::PairRequest>>>,
+    checked: Option<Instant>,
     task: Option<Receiver<PairResult>>,
     notice: String,
     host: Host,
@@ -193,7 +196,27 @@ impl Connections {
             ui.colored_label(MINT, &self.notice);
         }
         let Some(p) = self.peer.clone() else { return };
-        if let Some(request) = p.incoming_pair() {
+        ui.ctx().request_repaint_after(Duration::from_millis(500));
+        if let Some(rx) = &self.checking
+            && let Ok(next) = rx.try_recv()
+        {
+            self.pending = next;
+            self.checking = None;
+        }
+        if self.checking.is_none()
+            && self
+                .checked
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(1))
+        {
+            let (tx, rx) = mpsc::channel();
+            let peer = p.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(peers::pending(&peer));
+            });
+            self.checking = Some(rx);
+            self.checked = Some(Instant::now());
+        }
+        if let Some(request) = self.pending.clone() {
             note(
                 ui,
                 format!(
@@ -205,7 +228,9 @@ impl Connections {
             ui.push_id(&request.id, |ui| {
                 for (allow, text) in [(true, "Accept"), (false, "Decline")] {
                     if nav.action(ui, text, "Device request") {
-                        self.report(p.answer_pair(&request, allow));
+                        self.report(peers::answer(&p, &request, allow));
+                        self.pending = None;
+                        self.checking = None;
                         self.invite = None;
                     }
                 }
@@ -264,7 +289,7 @@ impl Connections {
         }
         note(
             ui,
-            "Enable sharing on both devices. Buddy 0.2.0 syncs one game at a time.",
+            "Enable sharing on both devices. Buddy syncs one game at a time.",
         );
         group(ui, "Pair a device");
         if let Some(i) = &self.invite
@@ -284,8 +309,7 @@ impl Connections {
             if nav.action(ui, "Create code", "New code  ›") {
                 let p = p.clone();
                 self.spawn(move || {
-                    let i = peers::runtime()?.block_on(p.open_pairing())?;
-                    peers::worker(&p);
+                    let i = peers::invite(&p)?;
                     Ok(("Waiting for approval".into(), Some(i)))
                 });
             }
@@ -409,7 +433,7 @@ impl Connections {
             ui.label(RichText::new(&d.label).font(heading(26.)).color(GOLD));
             if d.following {
                 ui.label("Waiting for Hades II recordings. Enable sharing on the other device and keep Buddy open on both.");
-                ui.label("Buddy 0.2.0 can sync one game at a time.");
+                ui.label("Buddy can sync one game at a time.");
             } else if d.trusted {
                 ui.label("This device is trusted by Buddy. Share your Hades II recordings and follow this device? Enable sharing on both devices.");
                 if ui.button("Share & follow Hades II").clicked()

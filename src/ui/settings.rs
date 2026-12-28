@@ -330,6 +330,11 @@ impl Settings {
         {
             buddy_plugin_api::open_games(ui.ctx());
         }
+        if let Some(mode) = buddy_plugin_api::network_mode(ui.ctx())
+            && self.action(ui, "Networking", mode.label())
+        {
+            buddy_plugin_api::open_network(ui.ctx());
+        }
         group(ui, "Controls");
         if self.action(
             ui,
@@ -357,7 +362,7 @@ impl Settings {
         ui.vertical_centered(|ui| {
             ui.label(
                 RichText::new(format!(
-                    "Hades II   ·   {}      /      Buddy SDK 0.2.0",
+                    "Hades II   ·   {}      /      Buddy",
                     env!("CARGO_PKG_VERSION")
                 ))
                 .size(14.)

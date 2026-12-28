@@ -38,6 +38,7 @@ fn main() -> Result<()> {
             book.save()?;
             println!("Saved and selected. Reopen Hades II in Buddy to load it.");
         }
+        Some("--buddy-network-v1") => peers::host()?,
         Some("--peers") => peers::command(&args[1..])?,
         Some("--play") if args.get(1).is_some_and(|s| s == "--") => {
             let mut game = std::process::Command::new(args.get(2).context("missing game command")?)

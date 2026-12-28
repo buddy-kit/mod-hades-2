@@ -55,7 +55,11 @@ pub fn overlay() -> Option<crate::builds::Build> {
 }
 pub fn send(p: &Replica, id: &str, b: &crate::builds::Build) -> Result<String> {
     let body = serde_json::to_vec(b)?;
-    let response = runtime()?.block_on(SERVICE.request(p, id, &body))?;
+    let response = if managed() {
+        runtime()?.block_on(client()?.settings(id, &body))?
+    } else {
+        runtime()?.block_on(SERVICE.request(p, id, &body))?
+    };
     Ok(match response.as_slice() {
         b"applied" => "Build applied to the other device’s overlay",
         b"denied" => "Enable overlay changes on the receiving device first",
@@ -126,7 +130,44 @@ pub fn runtime() -> Result<tokio::runtime::Runtime> {
         .enable_all()
         .build()?)
 }
+fn managed() -> bool {
+    std::env::var_os("BUDDY_NETWORK_HOST").is_some()
+}
+fn client() -> Result<buddy_net::local::Client> {
+    Ok(buddy_net::local::Client::new(
+        &paths::data()?.join("recording-peers"),
+    ))
+}
+pub fn host() -> Result<()> {
+    let dir = paths::data()?.join("recording-peers");
+    runtime()?.block_on(buddy_net::local::adapter(replica()?, &dir))
+}
+pub fn invite(p: &Replica) -> Result<invites::Published> {
+    if managed() {
+        return runtime()?.block_on(client()?.invite());
+    }
+    let i = runtime()?.block_on(p.open_pairing())?;
+    worker(p);
+    Ok(i)
+}
+pub fn pending(p: &Replica) -> Option<buddy_net::replica::PairRequest> {
+    if managed() {
+        runtime().ok()?.block_on(client().ok()?.pending()).ok()?
+    } else {
+        p.incoming_pair()
+    }
+}
+pub fn answer(p: &Replica, req: &buddy_net::replica::PairRequest, allow: bool) -> Result<()> {
+    if managed() {
+        runtime()?.block_on(client()?.answer(req, allow))
+    } else {
+        p.answer_pair(req, allow)
+    }
+}
 pub fn worker(peer: &Replica) {
+    if managed() {
+        return;
+    }
     static JOB: Mutex<Option<thread::JoinHandle<()>>> = Mutex::new(None);
     let Ok(mut job) = JOB.lock() else { return };
     if job.as_ref().is_some_and(|j| !j.is_finished())
@@ -145,9 +186,14 @@ pub fn connect(p: Replica, code: String) -> Result<String> {
     let rt = runtime()?;
     let code = invites::normalize(&code)?;
     let id = rt.block_on(invites::resolve(invites::Scope::Device, &code))?;
-    p.prepare_pair_request()?;
-    worker(&p);
-    Ok(if rt.block_on(p.request_pair(&id, &code, &name()))? {
+    let accepted = if managed() {
+        rt.block_on(client()?.pair(&id, &code, &name()))?
+    } else {
+        p.prepare_pair_request()?;
+        worker(&p);
+        rt.block_on(p.request_pair(&id, &code, &name()))?
+    };
+    Ok(if accepted {
         "Device paired"
     } else {
         "Request declined"
@@ -158,6 +204,10 @@ pub fn command(args: &[std::ffi::OsString]) -> Result<()> {
     let p = replica()?;
     let args: Vec<_> = args.iter().filter_map(|s| s.to_str()).collect();
     match args.as_slice() {
+        ["health"] => {
+            runtime()?.block_on(client()?.ping())?;
+            println!("Hades II network adapter ready");
+        }
         ["id"] => println!("{}", p.id()?),
         ["list"] => {
             let local = name();
