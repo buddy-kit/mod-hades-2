@@ -10,6 +10,8 @@ mod live;
 #[cfg(target_os = "macos")]
 mod mac_hud;
 mod model;
+#[cfg(target_os = "macos")]
+mod native;
 mod paths;
 mod peers;
 mod plans;
@@ -52,8 +54,16 @@ fn main() -> Result<()> {
             } else {
                 path
             };
+            #[cfg(target_os = "macos")]
+            let (tx, rx) = std::sync::mpsc::sync_channel(32);
+            #[cfg(target_os = "macos")]
+            let (game, _session) = native::spawn(&path, &args[3..], tx)?;
+            #[cfg(not(target_os = "macos"))]
             let game = std::process::Command::new(path).args(&args[3..]).spawn()?;
             let feed = collector::Feed::default();
+            #[cfg(target_os = "macos")]
+            let recorder = peers::watch(false, feed.clone(), Some(rx));
+            #[cfg(not(target_os = "macos"))]
             let recorder = peers::background(false, feed.clone());
             #[cfg(target_os = "macos")]
             let status = mac_hud::wait(game, feed)?;

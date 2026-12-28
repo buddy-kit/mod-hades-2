@@ -77,6 +77,10 @@ pub struct Snapshot {
     slot: Option<u32>,
     pub night: Option<Night>,
     pub review: Option<Instant>,
+    #[cfg(target_os = "macos")]
+    pub stream: Option<(Instant, Night)>,
+    #[cfg(target_os = "macos")]
+    pub linked: Option<Instant>,
 }
 impl Snapshot {
     pub fn observe(&mut self, slot: u32, night: Option<Night>) {
@@ -84,6 +88,10 @@ impl Snapshot {
         let same =
             self.slot == Some(slot) && prior.map(|n| n.number) == night.as_ref().map(|n| n.number);
         if !same {
+            #[cfg(target_os = "macos")]
+            if self.slot != Some(0) {
+                self.stream = None;
+            }
             self.review = None;
         }
         if let Some(n) = &night
@@ -133,4 +141,109 @@ fn review_requires_fresh_pick_on_same_night() {
     n.outcome = "Defeat".into();
     snap.observe(2, Some(n));
     assert!(snap.night.is_none());
+}
+#[cfg(any(test, target_os = "macos"))]
+fn attach(n: &mut Night, base: &Night) -> bool {
+    if base.number != n.number
+        || base.depth != n.depth
+        || base.outcome != "Checkpoint"
+        || (!n.aspect.is_empty() && !base.aspect.is_empty() && n.aspect != base.aspect)
+        || (!n.weapon.is_empty() && !base.weapon.is_empty() && n.weapon != base.weapon)
+        || n.seconds
+            .zip(base.seconds)
+            .is_some_and(|(t, s)| t.saturating_add(1) < s)
+        || n.live
+            .as_ref()
+            .is_none_or(|s| (s.picks as usize) < base.screens.len())
+    {
+        return false;
+    }
+    n.revision = base.revision;
+    n.screens.clone_from(&base.screens);
+    n.route.clone_from(&base.route);
+    n.fear = base.fear;
+    if n.weapon.is_empty() {
+        n.weapon.clone_from(&base.weapon);
+    }
+    if n.aspect.is_empty() {
+        n.aspect.clone_from(&base.aspect);
+    }
+    true
+}
+
+#[cfg(target_os = "macos")]
+pub fn receive(
+    feed: &Feed,
+    recorder: Option<&mut crate::recordings::Recorder>,
+    update: crate::live::Update,
+) {
+    let now = Instant::now();
+    let mut snap = feed.lock().unwrap();
+    snap.linked = Some(now);
+    let crate::live::Update::Frame(mut n) = update else {
+        snap.stream = None;
+        return;
+    };
+    let slot = snap
+        .slot
+        .filter(|_| snap.night.as_ref().is_some_and(|b| attach(&mut n, b)));
+    if let Some(p) = n.live.as_mut().and_then(|s| s.prompt.as_mut()) {
+        p.evaluate(crate::peers::overlay().as_ref());
+    }
+    snap.stream = Some((now, (*n).clone()));
+    drop(snap);
+    if let (Some(rec), Some(slot)) = (recorder, slot)
+        && let Err(e) = rec.event(slot, &n)
+    {
+        eprintln!("Recording event: {e}");
+    }
+}
+
+#[test]
+fn exclude_unrelated_and_duplicate_observations() -> Result<()> {
+    use crate::{live::State, recordings};
+    let temp = tempfile::tempdir()?;
+    let mut rec = recordings::Recorder::open(temp.path())?;
+    let base = Night {
+        number: 278,
+        depth: Some(6),
+        seconds: Some(65),
+        outcome: "Checkpoint".into(),
+        ..Default::default()
+    };
+    rec.observe(
+        1,
+        &Profile {
+            current: Some(base.clone()),
+            ..Default::default()
+        },
+    )?;
+    let mut n = Night {
+        number: 278,
+        depth: Some(6),
+        seconds: Some(45),
+        live: Some(State::default()),
+        ..Default::default()
+    };
+    assert!(!attach(&mut n, &base));
+    n.seconds = Some(80);
+    assert!(attach(&mut n, &base));
+    rec.event(2, &n)?;
+    rec.event(1, &n)?;
+    n.seconds = Some(85);
+    rec.event(1, &n)?;
+    n.spent_here = Some(2);
+    rec.event(1, &n)?;
+    n.number = 279;
+    assert!(!attach(&mut n, &base));
+    rec.event(1, &n)?;
+    drop(rec);
+    let file = fs::read_dir(recordings::library(temp.path()).originals)?
+        .next()
+        .unwrap()?
+        .path();
+    let rows = recordings::read(&fs::File::open(file)?)?;
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[2].spent_here, Some(2));
+    Ok(())
 }

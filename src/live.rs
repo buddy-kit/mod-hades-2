@@ -89,5 +89,5 @@ impl Prompt {
 }
 #[cfg(any(target_os = "macos", test))]
 mod stream;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(target_os = "macos")]
 pub use stream::*;
