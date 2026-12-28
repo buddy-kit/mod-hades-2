@@ -324,3 +324,65 @@ impl Connections {
         }
     }
 }
+
+#[test]
+fn shopping_needs_an_exact_inventory_and_gold_delta() {
+    let shop = |s: &str| Night {
+        depth: Some(2),
+        live: Some(crate::live::State {
+            prompt: Some(
+                crate::bridge::parse(&format!("1|2|shop|60/90|TorchDetonateAspect|{s}"))
+                    .unwrap()
+                    .0,
+            ),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let before = shop("gold,800|ZeusUpgrade,,,0,150|ZeusUpgrade,,,0,450");
+    let after = shop("gold,350|ZeusUpgrade,,,0,150");
+    assert!(purchase(&before, &after).unwrap().ends_with("450g"));
+    assert!(purchase(&before, &shop("gold,650|ZeusUpgrade,,,0,150")).is_none());
+    assert!(purchase(&before, &shop("gold,350|HeraUpgrade,,,0,150")).is_none());
+    let original = menu(&before).unwrap().clone();
+    assert!(reconsider(std::slice::from_ref(&before), None).is_some());
+    assert_eq!(menu(&before), Some(&original));
+}
+
+#[test]
+fn private_archive_analysis() -> anyhow::Result<()> {
+    let Some(path) = std::env::var_os("HADES2_TEST_RECORDING") else {
+        return Ok(());
+    };
+    let rows = recordings::read(&fs::File::open(path)?)?;
+    let mut offers = 0;
+    for (i, n) in rows.iter().enumerate() {
+        if menu(n).is_some()
+            && let Some(p) = reconsider(&rows[..=i], None)
+        {
+            offers += 1;
+            if let Some(a) = p.best {
+                assert!(!p.decision.options[a.index].blocked)
+            }
+        }
+    }
+    let receipts = rows
+        .chunk_by(|x, y| x.depth == y.depth)
+        .flat_map(room)
+        .filter(|s| s.starts_with("Likely purchase"))
+        .collect::<Vec<_>>();
+    eprintln!(
+        "{} samples · {offers} replayed menus · {receipts:?}",
+        rows.len()
+    );
+    let view = Connections {
+        frames: rows,
+        ..Default::default()
+    };
+    let ctx = Context::default();
+    crate::ui::art::setup(&ctx);
+    let _ = ctx.run(RawInput::default(), |ctx| {
+        CentralPanel::default().show(ctx, |ui| view.analysis(ui, None));
+    });
+    Ok(())
+}
