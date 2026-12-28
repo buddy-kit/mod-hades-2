@@ -153,7 +153,6 @@ impl Recorder {
         }
         Ok(())
     }
-    #[cfg(any(target_os = "macos", test))]
     pub fn event(&mut self, slot: u32, n: &Night) -> Result<()> {
         if n.live.is_some()
             && self

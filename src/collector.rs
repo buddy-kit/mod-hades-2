@@ -80,9 +80,7 @@ pub struct Snapshot {
     slot: Option<u32>,
     pub night: Option<Night>,
     pub review: Option<Instant>,
-    #[cfg(target_os = "macos")]
     pub stream: Option<(Instant, Night)>,
-    #[cfg(target_os = "macos")]
     window: crate::combat::Window,
     pub checkpoint_active: bool,
 }
@@ -106,7 +104,6 @@ impl Snapshot {
         let same =
             self.slot == Some(slot) && prior.map(|n| n.number) == night.as_ref().map(|n| n.number);
         if !same {
-            #[cfg(target_os = "macos")]
             if self.slot != Some(0) {
                 self.stream = None;
                 self.window = Default::default();
@@ -161,7 +158,6 @@ fn review_requires_fresh_pick_on_same_night() {
     snap.observe(2, Some(n), true);
     assert!(snap.night.is_none());
 }
-#[cfg(any(test, target_os = "macos"))]
 fn attach(n: &mut Night, base: &Night) -> bool {
     if base.number != n.number
         || base.depth != n.depth
@@ -199,7 +195,6 @@ fn attach(n: &mut Night, base: &Night) -> bool {
     true
 }
 
-#[cfg(target_os = "macos")]
 pub fn receive(
     feed: &Feed,
     recorder: Option<&mut crate::recordings::Recorder>,

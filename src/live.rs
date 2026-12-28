@@ -218,7 +218,5 @@ impl Prompt {
         tags.join("  ·  ")
     }
 }
-#[cfg(any(target_os = "macos", test))]
 mod stream;
-#[cfg(target_os = "macos")]
 pub use stream::*;

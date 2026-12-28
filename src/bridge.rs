@@ -152,9 +152,26 @@ pub fn parse(line: &str) -> Result<(crate::live::Prompt, Option<crate::combat::C
         combat,
     ))
 }
+#[cfg(test)]
 fn response(line: &str) -> Result<String> {
+    reply(line, None)
+}
+fn reply(line: &str, feed: Option<&crate::collector::Feed>) -> Result<String> {
     let (mut prompt, combat) = parse(line)?;
     prompt.decision.selected()?;
+    if let Some(feed) = feed
+        && let Ok(snapshot) = feed.lock()
+        && let Some((at, n)) = &snapshot.stream
+        && at.elapsed() < Duration::from_secs(2)
+        && let Some(p) = n.live.as_ref().and_then(|l| l.prompt.as_ref())
+        && p.decision == prompt.decision
+        && p.reroll == prompt.reroll
+        && p.health_costs == prompt.health_costs
+        && n.combat == combat
+        && n.defiance == prompt.lives
+    {
+        return Ok(p.message());
+    }
     prompt.evaluate(
         crate::peers::overlay().as_ref(),
         prompt.lives,
@@ -163,7 +180,7 @@ fn response(line: &str) -> Result<String> {
     );
     Ok(prompt.message())
 }
-fn step(dir: &Path, tick: u64) -> Result<()> {
+fn step(dir: &Path, tick: u64, feed: Option<&crate::collector::Feed>) -> Result<()> {
     let mut line = String::new();
     let file = fs::File::open(dir.join("buddy-offer-v1.txt"))?;
     ensure!(file.metadata()?.is_file(), "expected regular input");
@@ -178,7 +195,7 @@ fn step(dir: &Path, tick: u64) -> Result<()> {
     if line.is_empty() {
         return Ok(());
     }
-    let message = response(&line).unwrap_or_default();
+    let message = reply(&line, feed).unwrap_or_default();
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
     write!(tmp, "{line}\n{tick}\n{message}")?;
     tmp.persist(dir.join("buddy-hint-v1.txt"))?;
@@ -209,6 +226,31 @@ pub fn serve(args: &[std::ffi::OsString]) -> Result<()> {
     }
     result
 }
+// Consume complete, newly written frames only. Never replay a previous launch.
+fn frame(path: &Path, after: &mut std::time::SystemTime) -> Option<crate::live::Update> {
+    let meta = path.symlink_metadata().ok()?;
+    let time = meta.modified().ok()?;
+    if time <= *after || !meta.is_file() || meta.len() > 16384 {
+        return None;
+    }
+    let mut line = Vec::new();
+    fs::File::open(path)
+        .ok()?
+        .take(16385)
+        .read_to_end(&mut line)
+        .ok()?;
+    if line.len() != meta.len() as usize
+        || !line.ends_with(b"\n")
+        || line.iter().filter(|&&b| b == b'\n').count() != 1
+    {
+        return None;
+    }
+    let mut update = None;
+    crate::live::drain(line.as_slice(), |v| update = Some(v));
+    *after = time;
+    update
+}
+
 fn run(dir: &Path, child: &mut Option<std::process::Child>, once: bool) -> Result<()> {
     ensure!(dir.is_dir(), "observer data directory missing");
     let lock = fs::OpenOptions::new()
@@ -219,8 +261,13 @@ fn run(dir: &Path, child: &mut Option<std::process::Child>, once: bool) -> Resul
     lock.try_lock()
         .context("another bridge owns this profile")?;
     if once {
-        return step(dir, 1);
+        return step(dir, 1, None);
     }
+    let mut stamp = std::time::SystemTime::now();
+    let path = dir.join("buddy-frame-v1.txt");
+    let feed = crate::collector::Feed::default();
+    let (tx, rx) = std::sync::mpsc::sync_channel(32);
+    let _worker = crate::peers::watch(false, feed.clone(), Some(rx));
     let mut previous = None;
     let mut last = Instant::now();
     let mut tick = 0;
@@ -244,6 +291,9 @@ fn run(dir: &Path, child: &mut Option<std::process::Child>, once: bool) -> Resul
             ensure!(status.success(), "game exited with {status}");
             return Ok(());
         }
+        if let Some(update) = frame(&path, &mut stamp) {
+            let _ = tx.try_send(update);
+        }
         if let Ok(meta) = input.metadata()
             && meta.is_file()
             && meta.len() > 0
@@ -251,7 +301,7 @@ fn run(dir: &Path, child: &mut Option<std::process::Child>, once: bool) -> Resul
             let changed = Some((meta.modified()?, meta.len()));
             if previous != changed || last.elapsed() >= Duration::from_millis(450) {
                 tick += 1;
-                if let Err(e) = step(dir, tick) {
+                if let Err(e) = step(dir, tick, Some(&feed)) {
                     if !warned {
                         eprintln!("Waiting for a complete offer: {e}");
                         warned = true
@@ -269,6 +319,23 @@ fn run(dir: &Path, child: &mut Option<std::process::Child>, once: bool) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn profile_ignores_stale_and_partial_writes() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("frame");
+        let mut stamp = std::time::UNIX_EPOCH;
+        let s = "BUDDY2|5|F_Combat04|2|70|100/100|1/2||0|170||0||TorchDetonateAspect|c2,WeaponTorch/1500,,,,,140,45,,,90|boon|ApolloWeaponBoon,,,0";
+        fs::write(&path, s)?;
+        assert!(frame(&path, &mut stamp).is_none());
+        fs::write(&path, format!("{s}\n"))?;
+        let Some(crate::live::Update::Frame(n)) = frame(&path, &mut stamp) else {
+            panic!()
+        };
+        assert_eq!(n.combat.unwrap().available_mana, Some(90));
+        assert!(n.live.unwrap().prompt.is_some());
+        assert!(frame(&path, &mut stamp).is_none());
+        Ok(())
+    }
     #[test]
     fn relative_exit_locations_and_invalid_metadata() {
         let (p, _) =
@@ -297,7 +364,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let line = "1|8|boon|0/0|DaggerHomingThrowAspect|HestiaSpecialBoon,Rare,,0|HestiaWeaponBoon,Common,,0";
         fs::write(t.path().join("buddy-offer-v1.txt"), line).unwrap();
-        step(t.path(), 13).unwrap();
+        step(t.path(), 13, None).unwrap();
         let reply = fs::read_to_string(t.path().join("buddy-hint-v1.txt")).unwrap();
         assert!(reply.starts_with(&format!("{line}\n13\n")));
         assert!(reply.contains("Flame Flourish"));
