@@ -336,3 +336,68 @@ fn additive_stacks_and_proximity_use_matching_hit_samples() {
     p.evaluate(None, None, Some(&c), None);
     assert_eq!(p.estimates[1], "~+40.0% estimated total");
 }
+
+#[test]
+fn baskets_balance_budget_duplicates_and_emergency() {
+    let mut d = decision(
+        "storm",
+        Kind::Shop,
+        &["ApolloExCastBoon", "ManaToHealthBoon"],
+        &[
+            "ZeusUpgrade",
+            "ZeusUpgrade",
+            "StackUpgrade",
+            "MaxManaDrop",
+            "MaxHealthDrop",
+        ],
+    );
+    d.prices = vec![175, 150, 60, 55, 35];
+    d.gold = Some(150);
+    let list = d.rank().unwrap().unwrap();
+    assert_eq!(list.index, 2);
+    assert!(list.reason.contains("Soul Tonic") && list.reason.contains("0 gold left"));
+    d.health = Some([20, 90]);
+    assert_eq!(pick(&d), Some(4));
+    d.health = None;
+    d.options[3].blocked = true;
+    let single = d.rank().unwrap().unwrap();
+    assert_eq!(single.index, 1);
+    assert!(single.title.contains("150g"));
+}
+
+#[test]
+fn recorded_opportunities_and_inactive_infusion() {
+    let c=crate::combat::Combat::parse("c2,ProjectileTorchGhost/6000,,,,0,150,95,0,AttackSamples/500/Spent/3000/Gained/900/Floor50/3500/Below50/150,110").unwrap();
+    let mut p = evaluate_combat(
+        Kind::Boon,
+        &[],
+        &[
+            "ElementalDamageFloorBoon",
+            "FocusLightningBoon",
+            "HadesManaUrnBoon",
+        ],
+        &c,
+    );
+    let req = &mut p.decision.options[0].details;
+    req.insert("Requires".into(), "5".into());
+    req.insert("Have".into(), "3".into());
+    p.evaluate(None, None, Some(&c), None);
+    assert_eq!(p.best.as_ref().unwrap().index, 1);
+    assert!(p.estimates[1].contains("60 usable"));
+    p.decision.options[0]
+        .details
+        .insert("Have".into(), "5".into());
+    p.evaluate(None, None, Some(&c), None);
+    assert_eq!(p.best.as_ref().unwrap().index, 0);
+    let mut chaos = evaluate_combat(
+        Kind::Boon,
+        &[],
+        &["ChaosWeaponBlessing", "ChaosSpecialBlessing"],
+        &c,
+    );
+    for o in &mut chaos.decision.options {
+        o.details.insert("Curse".into(), "ChaosCastCurse".into());
+    }
+    chaos.evaluate(None, None, Some(&c), None);
+    assert_eq!(chaos.best.unwrap().index, 0);
+}

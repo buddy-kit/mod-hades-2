@@ -178,6 +178,10 @@ impl Prompt {
             "EchoThreshold",
             "Health",
             "Multiplier",
+            "Mana",
+            "ManaCostAddition",
+            "Bounces",
+            "TooltipFloor",
         ] {
             if let Some(v) = o.metric(k) {
                 tags.push(format!(

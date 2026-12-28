@@ -152,6 +152,10 @@ impl Decision {
             .enumerate()
             .filter(|(i, o)| {
                 !o.blocked
+                    && !o
+                        .metric("Have")
+                        .zip(o.metric("Requires"))
+                        .is_some_and(|(have, need)| have < need)
                     && !o.id.is_empty()
                     && (self.kind != Kind::Shop || self.gold.is_some_and(|g| self.prices[*i] <= g))
             })
@@ -171,6 +175,7 @@ impl Decision {
                 let (points, reason) = if self.kind == Kind::Door
                     || (self.kind == Kind::Shop
                         && (o.id.ends_with("Upgrade")
+                            || o.metric("Well") == Some(1)
                             || o.id.contains("Drop")
                             || o.id.starts_with("StackUpgrade")))
                 {
@@ -200,14 +205,66 @@ impl Decision {
             })
             .collect();
         scored.sort_by_key(|x| (x.0, x.1));
-        let Some((score, price, index, mut reason)) = scored.pop() else {
+        if self.kind == Kind::Shop && !scored.is_empty() {
+            let budget = self.gold.unwrap_or(0);
+            let mut best = None;
+            // Keep emergency healing and the last revive ahead of optional bundles.
+            let mandatory = scored.last().is_some_and(|s| s.0 >= 145);
+            let n = scored.len();
+            let subsets = if n <= 12 { 1usize << n } else { 2 };
+            for bits in 1..subsets {
+                let mask = if n > 12 { 1usize << (n - 1) } else { bits };
+                if mandatory && mask & (1 << (n - 1)) == 0 {
+                    continue;
+                }
+                let mut basket = vec![];
+                let mut sum = 0u64;
+                let mut value = 0;
+                let mut ids = BTreeSet::new();
+                for (j, (points, price, i, _)) in scored.iter().enumerate().rev() {
+                    if mask & (1 << j) == 0 || *points <= 0 || !ids.insert(&self.options[*i].id) {
+                        continue;
+                    }
+                    sum += u64::from(price.0);
+                    if sum > u64::from(budget) {
+                        break;
+                    }
+                    value += points;
+                    basket.push(j);
+                }
+                if sum > u64::from(budget) || basket.is_empty() {
+                    continue;
+                }
+                let rank = (value, std::cmp::Reverse(sum));
+                if best.as_ref().is_none_or(|(prev, _)| rank > *prev) {
+                    best = Some((rank, basket))
+                }
+            }
+            let Some(((_, cost), items)) = best else {
+                return Ok(None);
+            };
+            let (_, price, index, mut reason) = scored[items[0]].clone();
+            for j in items.iter().skip(1) {
+                let (_, price, i, _) = scored[*j];
+                reason.push_str(&format!(" + {} ({}g)", label(&self.options[i].id), price.0));
+            }
+            reason.push_str(&format!(" · {} gold left", u64::from(budget) - cost.0));
+            let id = &self.options[index].id;
+            let mut title = label(id);
+            if self.options.iter().filter(|o| o.id == *id).count() > 1 {
+                title.push_str(&format!(" ({}g)", price.0));
+            }
+            return Ok(Some(Advice {
+                index,
+                title,
+                reason,
+            }));
+        }
+        let Some((score, price, index, reason)) = scored.pop() else {
             return Ok(None);
         };
         if score <= 0 || scored.last().is_some_and(|v| (v.0, v.1) == (score, price)) {
             return Ok(None);
-        }
-        if self.kind == Kind::Shop {
-            reason.push_str(&format!(" · {} gold left", self.gold.unwrap() - price.0))
         }
         Ok(Some(Advice {
             index,
@@ -252,7 +309,7 @@ impl Decision {
 
     fn door(&self, p: &Plan, id: &str, defiance: Option<[u32; 2]>) -> Option<(i32, String)> {
         let held = &self.held;
-        if id == "LastStandDrop" {
+        if matches!(id, "LastStandDrop" | "LastStandShopItem") {
             let [left, max] = defiance?;
             return (left < max).then(|| {
                 (
@@ -275,6 +332,39 @@ impl Decision {
                     format!("Recover health before the next fight. You have {hp}/{max} HP."),
                 )
             });
+        }
+        if id.starts_with("MaxManaDrop") {
+            return Some(if has(held, "ManaToHealthBoon") {
+                (48, "More max Magick also feeds Uncanny Fortitude.".into())
+            } else {
+                (20, "Increase your Magick pool for Ω moves.".into())
+            });
+        }
+        if let Some(n) = id
+            .strip_prefix("ClockworkCountdown")
+            .and_then(|v| v.parse::<u32>().ok())
+        {
+            return Some((
+                if n <= 1 { 50 } else { 16 },
+                format!("Clockwork countdown · {n} remaining."),
+            ));
+        }
+        if matches!(
+            id,
+            "TemporaryImprovedSecondaryTrait"
+                | "TemporaryImprovedWeaponTrait"
+                | "TemporaryImprovedCastTrait"
+                | "ArmorBoostStore"
+                | "TemporaryDoorHealTrait"
+        ) {
+            return Some((
+                if id.contains("Heal") || id.contains("Armor") {
+                    35
+                } else {
+                    24
+                },
+                "Temporary support for the next encounters.".into(),
+            ));
         }
         if matches!(id, "RoomMoneyDrop" | "MoneyDrop") && self.kind == Kind::Door {
             return Some((18, "Save gold for Charon’s next shop.".into()));
