@@ -12,7 +12,7 @@ With Buddy 0.2.0 installed, unpack the matching local test archive and run `sh i
 
 Use the bumpers to reach Settings and triggers to cycle sections. D-pad up/down moves between rows, left/right adjusts a value, confirm activates the selected row and back returns to Builds. Each section remembers its row while the plugin is open. Focus the pairing code field and use the controller keyboard to type. With a physical keyboard use Page Up/Page Down, arrows and Enter.
 
-On native macOS the plugin is a checkpoint reader, recorder, planner and paired viewer. See the [Bridge research](docs/bridge-sources.md) for what each platform can observe. Checkpoints refresh while the plugin is open. They do not prove which menu or exits are currently visible. The planner supports manual door comparisons. The [optional SteamOS observer](observer/README.md) can supply visible choices to the same engine for experimental in-game hints. No game inputs are sent.
+On native macOS the plugin is a checkpoint reader, recorder, planner and paired viewer. Checkpoints refresh while the plugin is open. They do not prove which menu or exits are currently visible. The planner supports manual door comparisons. The [optional SteamOS observer](observer/README.md) can supply visible choices to the same engine for experimental in-game hints. No game inputs are sent.
 
 ## Make your own path
 
@@ -54,7 +54,7 @@ python3 scripts/build-plugin.py --target aarch64-apple-darwin --stage /tmp/hades
 
 For SteamOS use `x86_64-unknown-linux-gnu`. Intel Mac is a build target, with no verified binary in this test. The host starts the executable with `--buddy-plugin-ui`. Use `--watch` for headless snapshot monitoring. The plugin and CLI select the newest profile, including Steam Cloud copies, so check the selected profile before reviewing a run.
 
-Read the [telemetry notes](docs/telemetry.md), [advisor and validation notes](docs/builds.md), [initial investigation](docs/hades-ii.md) and [game onboarding checklist](docs/adding-a-game.md).
+See [reading checkpoints](docs/telemetry.md), [using the advisor and replay CLI](docs/builds.md) and the [game onboarding checklist](docs/adding-a-game.md).
 
 The planner and Chronicle resolve icons from your own installed game. The Rust reader handles the [720p GUI package](https://sgg-modding.github.io/Hades2ModWiki/docs/creating-mods/texture-packages/custom-pkg-packages) directly, following the [deppth format reference](https://github.com/SGG-Modding/deppth). Run `--check-art` to check detection. For custom locations set `HADES2_CONTENT` to the Content directory. For a personal viewer without the game, run `--cache-art` on your gaming device. Privately copy the printed file to your viewer and run `--import-art /path/to/boons-v1.bin` there. Reopen Hades II in Buddy. The viewer prefers the installed game, then its private user cache, then letter symbols. Keep the cache private and refresh it after game updates. No game script is executed.
 

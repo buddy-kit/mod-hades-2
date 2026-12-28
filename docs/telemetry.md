@@ -1,6 +1,6 @@
 # Reading checkpoints
 
-[Argus](https://github.com/bmilojkovic/argus-h2-app) follows save changes. [Run Planner](https://github.com/maybe-adamant/RunPlanner/blob/4e5b69ef220a3f664899290e532a85d67254d491/docs/audits/rooms-and-routes/SAVE_FILE_RUN_RECORD_GAME_DATA_AUDIT.md) documents the difference between recorded picks and presented options. [Boon Advisor](https://github.com/coyh0/Hades-II-Boon-Advisor) observes in-game buttons. This Rust reader uses the first approach, including both the main and temporary checkpoint. It reads no process memory and executes no game code.
+The Rust reader watches the main and temporary Hades II checkpoints. It reads no process memory and executes no game code. The optional [SteamOS observer](../observer/README.md) can provide pending choices separately.
 
 The reader checks SGB1, the Adler checksum, header version, LZ4 bounds and Lua table budgets. Unsupported versions fail closed. Only explicit choice flags count. Rerolls, button positions, hidden options and reasons for a run ending cannot be recovered reliably from these files. The current record may describe a finished night. Its number is a local estimate after the highest history index.
 
