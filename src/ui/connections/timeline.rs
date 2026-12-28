@@ -411,3 +411,91 @@ impl Connections {
         self.index()
     }
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::live::State;
+
+    fn frames() -> Vec<Night> {
+        let mut f = Night {
+            number: 278,
+            depth: Some(6),
+            seconds: Some(106),
+            outcome: "Checkpoint".into(),
+            defiance: Some([3, 3]),
+            ..Default::default()
+        };
+        let mut rows = vec![f.clone()];
+        f.defiance = Some([1, 3]);
+        f.live = Some(State {
+            room: "F_MiniBoss01".into(),
+            ..Default::default()
+        });
+        rows.push(f.clone());
+        f.seconds = Some(114);
+        rows.push(f);
+        rows
+    }
+
+    #[test]
+    fn paused_clock_and_older_files() {
+        let rows = frames();
+        let times = positions(&rows);
+        assert!(times[0] < times[1] && times[1] < times[2]);
+        assert_eq!(event(&rows[1], Some(&rows[0])).0, "Death Defiance  ×2");
+        assert_eq!(positions(&[Night::default()]), [0.]);
+        assert!(positions(&[]).is_empty());
+    }
+    #[test]
+    fn live_rollover_keeps_paused_event_and_follow_resumes() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = recordings::library(dir.path()).originals;
+        fs::create_dir_all(&root)?;
+        let live = root.join("night-sample12.jsonl");
+        fs::write(&live, [])?;
+        let mut c = Connections::default();
+        c.scan_library(dir.path());
+        c.frames = frames();
+        let mut screen = 0;
+        c.step_event(-1, &mut screen);
+        assert_eq!(c.index(), 1);
+        fs::rename(&live, live.with_extension("archive"))?;
+        c.scan_library(dir.path());
+        assert_eq!(c.index(), 1);
+        c.follow(&mut screen);
+        assert_eq!(c.index(), 2);
+        c.play(&mut screen);
+        assert_eq!(c.index(), 0);
+        assert!(c.transport.next.is_some());
+        c.step_event(50, &mut screen);
+        assert_eq!(c.index(), 2);
+        assert!(c.transport.next.is_none());
+        Ok(())
+    }
+    #[test]
+    fn timeline_and_list_accept_narrow_and_wide_sizes() {
+        let mut c = Connections {
+            frames: frames(),
+            ..Default::default()
+        };
+        for (w, h) in [(480., 320.), (720., 412.), (1280., 800.)] {
+            let ctx = Context::default();
+            setup(&ctx);
+            let frame = ctx.run(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(w, h))),
+                    ..Default::default()
+                },
+                |ctx| {
+                    CentralPanel::default().show(ctx, |ui| {
+                        let mut screen = 0;
+                        assert_eq!(c.timeline(ui, &mut screen), 2);
+                        c.events(ui, &mut screen);
+                        assert!(ui.min_rect().width() <= w);
+                    });
+                },
+            );
+            assert!(!frame.shapes.is_empty());
+        }
+    }
+}
