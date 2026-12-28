@@ -42,6 +42,15 @@ loot.Name="WeaponUpgrade"
 sample("|hammer|DemeterWeaponBoon,Common,,0|DemeterManaBoon,Common,,1")
 loot.Name="StackUpgrade"
 sample("|pom|DemeterWeaponBoon,Common,,0|DemeterManaBoon,Common,,1")
+CurrentRun.DamageDealtByHeroRecord={ProjectileTorchGhost=52.5}
+CurrentRun.TotalDamageTaken=9
+CurrentRun.WeaponsFiredRecord={WeaponTorch=3}
+loot.Name="DemeterUpgrade"
+c.PurchaseButton1.Data.AddOutgoingDamageModifiers={ValidWeaponMultiplier=1.3}
+sample("|c2,ProjectileTorchGhost/525,,,WeaponTorch/30,90,,,|boon|roll,2,1|DemeterWeaponBoon,Common,,0,300|DemeterManaBoon,Common,,1")
+CurrentRun.LootChoiceHistory={{UpgradeChoices={{Name="DemeterWeaponBoon",Chosen="true"}}}}
+sample("|none")
+CurrentRun.DamageDealtByHeroRecord=nil
 c.PurchaseButton1=nil
 sample("|none")
 ActiveScreens, ScreenAnchors = {}, {}
@@ -64,6 +73,43 @@ sample("|none")
 LootObjects[9].HealthCost=nil
 LootObjects[9].Purchased=true
 sample("|none")
+CurrentRun=nil
+sample("|idle")
+local function passthrough(...) return ... end
+DamageEnemy, DamageHero = passthrough, passthrough
+WeaponSets={HeroPrimaryWeapons={"WeaponTorch"}}
+CalculateDamageMultipliers=function(...)
+    damageMultipliers=1.5
+    return 3,nil,4
+end
+ManaDelta = function(change)
+    CurrentRun.Hero.Mana = math.min(100, CurrentRun.Hero.Mana + change)
+    return nil, change, nil
+end
+CurrentRun={Hero={Traits={}, Health=50, MaxHealth=100, Mana=80, MaxMana=100},
+    DamageDealtByHeroRecord={}, CurrentRoom={Name="F_Combat04"}, RunDepthCache=4}
+sample("|none")
+local hero = CurrentRun.Hero
+local hit = {AttackerTable=hero, DamageAmount=90, SourceProjectile="MassiveSlamBlast", IsCrit=true}
+local _,saved = DamageEnemy({},hit)
+assert(saved==hit and hit.DamageAmount==90)
+DamageEnemy({},{AttackerTable={},DamageAmount=90})
+local direct={AttackerTable=hero,DamageAmount=75,SourceWeapon="WeaponTorch",DistanceToAttackerSquared=200}
+local a,b,c=CalculateDamageMultipliers(hero,{},nil,direct)
+assert(a==3 and b==nil and c==4)
+DamageEnemy({},direct)
+DamageHero(hero,{DamageAmount=3})
+DamageHero(hero,{DamageAmount=15,PureDamage=true})
+DamageHero(hero,{DamageAmount=40,HealthProtected=true})
+assert(select("#",ManaDelta(-30))==3)
+local x,y,z = ManaDelta(80)
+assert(x==nil and y==80 and z==nil)
+sample("|none")
+local stats=frames[#frames]
+assert(stats:find("AttackBase/500") and stats:find("AttackClose/500"),stats)
+assert(stats:find("Hits/20") and stats:find("Crits/10") and stats:find("BlastHits/10"), stats)
+assert(stats:find("Wounds/10") and stats:find("Shave4/20") and stats:find("Shave1/10"),stats)
+assert(stats:find("Spent/300") and stats:find("Gained/500"),stats)
 CurrentRun=nil
 sample("|idle")
 before("Native observer passed")

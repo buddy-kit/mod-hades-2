@@ -383,7 +383,7 @@ impl App {
             #[cfg(target_os = "macos")]
             note(
                 ui,
-                "Show choices and build targets during a run. The live overlay hides when game events stop. Checkpoint mode waits for a new save.",
+                "Live offers include damage estimates. Checkpoint mode waits for a new save.",
             );
             note(
                 ui,

@@ -2,6 +2,7 @@ mod advisor;
 mod bridge;
 mod builds;
 mod collector;
+mod combat;
 mod fonts;
 #[cfg(target_os = "linux")]
 mod hud;

@@ -82,6 +82,8 @@ pub struct Snapshot {
     pub review: Option<Instant>,
     #[cfg(target_os = "macos")]
     pub stream: Option<(Instant, Night)>,
+    #[cfg(target_os = "macos")]
+    window: crate::combat::Window,
     pub checkpoint_active: bool,
 }
 impl Snapshot {
@@ -107,6 +109,7 @@ impl Snapshot {
             #[cfg(target_os = "macos")]
             if self.slot != Some(0) {
                 self.stream = None;
+                self.window = Default::default();
             }
             self.review = None;
         }
@@ -205,14 +208,24 @@ pub fn receive(
     let now = Instant::now();
     let mut snap = feed.lock().unwrap();
     let crate::live::Update::Frame(mut n) = update else {
+        snap.window = Default::default();
         snap.stream = None;
         return;
     };
     let slot = snap
         .slot
         .filter(|_| snap.night.as_ref().is_some_and(|b| attach(&mut n, b)));
+    let recent = n
+        .combat
+        .as_ref()
+        .and_then(|c| snap.window.recent(n.number, n.depth?, n.seconds?, c));
     if let Some(p) = n.live.as_mut().and_then(|s| s.prompt.as_mut()) {
-        p.evaluate(crate::peers::overlay().as_ref(), n.defiance);
+        p.evaluate(
+            crate::peers::overlay().as_ref(),
+            n.defiance,
+            n.combat.as_ref(),
+            recent.as_ref(),
+        );
     }
     snap.stream = Some((now, (*n).clone()));
     drop(snap);

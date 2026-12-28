@@ -1,3 +1,4 @@
+pub mod impact;
 use crate::{
     model::Offer,
     plans::{PLANS, Plan, goal_slot, god, label},
@@ -124,6 +125,14 @@ impl Decision {
         p: &Plan,
         defiance: Option<[u32; 2]>,
     ) -> Result<Option<Advice>> {
+        self.rank_with_impact(p, defiance, &[])
+    }
+    pub fn rank_with_impact(
+        &self,
+        p: &Plan,
+        defiance: Option<[u32; 2]>,
+        impacts: &[impact::Impact],
+    ) -> Result<Option<Advice>> {
         ensure!(
             self.options.len() <= 32 && self.held.len() <= 512,
             "decision too large"
@@ -167,7 +176,20 @@ impl Decision {
                 {
                     self.door(p, &o.id, defiance)?
                 } else {
-                    self.boon(p, o)?
+                    let goal = self.boon(p, o);
+                    match (goal, impacts.get(i).filter(|v| v.points > 0)) {
+                        (Some((base, why)), Some(v)) => (
+                            base.max(v.points) + base.min(v.points) / 4,
+                            if v.points > base {
+                                v.reason.clone()
+                            } else {
+                                why
+                            },
+                        ),
+                        (Some(goal), None) => goal,
+                        (None, Some(v)) => (v.points, v.reason.clone()),
+                        (None, None) => return None,
+                    }
                 };
                 let cost = if self.kind == Kind::Shop {
                     self.prices[i]

@@ -23,8 +23,8 @@ impl Field {
             (Root, "Revision")
             | (
                 Hero,
-                "Weapons" | "Traits" | "Health" | "MaxHealth" | "LastStands" | "MaxLastStands"
-                | "LastStandsUsed",
+                "Weapons" | "Traits" | "Health" | "MaxHealth" | "Mana" | "MaxMana" | "HealthBuffer"
+                | "LastStands" | "MaxLastStands" | "LastStandsUsed",
             ) => All,
             (Root, "GameState") => Game,
             (Game, "RunHistory") => History,
@@ -39,10 +39,24 @@ impl Field {
             (Run, "NextRewardStoreName") => All,
             (
                 Run,
-                "RunResult" | "Cleared" | "KilledByName" | "EndingRoomName" | "RunDepthCache"
-                | "ShrinePointsCache" | "WeaponsCache" | "TraitCache" | "GameplayTime"
-                | "BiomesReached" | "LootChoiceHistory" | "EncounterDepth" | "Revision"
-                | "TotalDamageTaken",
+                "RunResult"
+                | "Cleared"
+                | "KilledByName"
+                | "EndingRoomName"
+                | "RunDepthCache"
+                | "ShrinePointsCache"
+                | "WeaponsCache"
+                | "TraitCache"
+                | "GameplayTime"
+                | "BiomesReached"
+                | "LootChoiceHistory"
+                | "EncounterDepth"
+                | "Revision"
+                | "TotalDamageTaken"
+                | "DamageDealtByHeroRecord"
+                | "DamageDealtByEnemiesRecord"
+                | "DamageTakenFromRecord"
+                | "WeaponsFiredRecord",
             ) => All,
             (All, _) => All,
             _ => Skip,

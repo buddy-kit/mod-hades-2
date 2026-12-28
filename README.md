@@ -2,6 +2,12 @@
 
 Unofficial test plugin for **Buddy** with the shared networking service. Plan a build and review local nights on macOS and SteamOS. Scoring, stream decoding and checkpoint parsing run locally in Rust. No account or external game SDK is required.
 
+## Combat advice
+
+The overlay weighs your selected build against observed play. An estimate marked **~+** projects a change in total damage if you keep playing the same way. A plain percentage such as **35% Attack** describes a damage share. It does not predict an increase. Conditional effects, swaps and unknown sources can leave a row without an estimate. Protection gains priority when health, Armor or Death Defiances run low.
+
+In **Chronicle**, the Damage section follows the timeline. It shows cumulative damage, sources, incoming damage and the change since the first sample in the current room. Matched menus preserve the advice shown before the pick. Unmatched choices use a build preview. Older recordings stay unchanged. Choose **Game save history** for counters still present in an existing checkpoint.
+
 ## Try it
 
 With a compatible Buddy desktop build installed, unpack the matching local test archive and run `sh install-test.sh` inside it. Launch Buddy and open **Games → Hades II**. Its optional **Auto-start** checkbox opens the viewer when Buddy detects the game. It does not configure a Steam launch wrapper. If Buddy was already open, restart it first. To remove the preview, quit Buddy and move only the hades2 plugin directory out of its plugins folder. This leaves your game and saves in place.

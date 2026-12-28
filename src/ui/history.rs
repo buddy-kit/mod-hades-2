@@ -143,6 +143,10 @@ impl App {
                 line(ui);
             }
         }
+        if let Some(c) = &n.combat {
+            combat(ui, c, self.connections.room_damage());
+            line(ui);
+        }
         if !n.screens.is_empty() {
             ui.label(
                 RichText::new("Recorded choices")
@@ -158,25 +162,42 @@ impl App {
                     );
                 }
             });
-            let s = &n.screens[self.screen.min(n.screens.len() - 1)];
+            let index = self.screen.min(n.screens.len() - 1);
+            let s = &n.screens[index];
+            let recorded = self.connections.prior_menu(index, s);
             let pick = s.pick();
             let plan = PLANS.iter().find(|p| p.aspect == n.aspect);
-            let best = plan.and_then(|p| {
-                let mut d = Decision {
-                    plan: p.key.into(),
-                    kind: kind(&s.giver),
-                    options: s.options.clone(),
-                    ..Default::default()
-                };
-                for screen in n.screens.iter().take(self.screen) {
-                    if let Some(o) = screen.pick() {
-                        apply(&mut d.held, o)
+            let best = if let Some(menu) = recorded {
+                menu.best.clone()
+            } else {
+                plan.and_then(|p| {
+                    let mut d = Decision {
+                        plan: p.key.into(),
+                        kind: kind(&s.giver),
+                        options: s.options.clone(),
+                        ..Default::default()
+                    };
+                    for screen in n.screens.iter().take(index) {
+                        if let Some(o) = screen.pick() {
+                            apply(&mut d.held, o)
+                        }
                     }
-                }
-                crate::builds::run(p, self.editor.book.selected(), |plan| {
-                    d.rank_for(plan).ok().flatten()
+                    crate::builds::run(p, self.editor.book.selected(), |plan| {
+                        d.rank_for(plan).ok().flatten()
+                    })
                 })
-            });
+            };
+            let build = recorded
+                .map(|p| p.build.as_str())
+                .or_else(|| {
+                    self.editor
+                        .book
+                        .selected()
+                        .filter(|x| x.aspect == n.aspect)
+                        .map(|b| b.name.as_str())
+                })
+                .or_else(|| plan.map(|p| p.name))
+                .unwrap_or_default();
             if let Some(room) = s.room {
                 ui.label(RichText::new(format!("Location {room}")).color(MUTED));
             }
@@ -204,20 +225,17 @@ impl App {
                                 ui.label(RichText::new("Picked").color(MINT));
                             }
                         });
+                        if let Some(value) = recorded
+                            .and_then(|p| p.estimates.get(i))
+                            .filter(|v| !v.is_empty())
+                        {
+                            ui.label(RichText::new(value).color(LILAC));
+                        }
                         if let Some(b) = &best
                             && b.index == i
                         {
                             ui.label(
-                                RichText::new(format!(
-                                    "{}   ·   {}",
-                                    self.editor
-                                        .book
-                                        .selected()
-                                        .filter(|x| x.aspect == n.aspect)
-                                        .map_or(plan.unwrap().name, |b| b.name.as_str()),
-                                    b.reason
-                                ))
-                                .color(GOLD),
+                                RichText::new(format!("{}   ·   {}", build, b.reason)).color(GOLD),
                             );
                         }
                     });
@@ -225,7 +243,12 @@ impl App {
             if pick.is_none() {
                 ui.label("The checkpoint does not identify a single pick.");
             }
-            ui.label(RichText::new("Replay uses earlier recorded picks only. Unrecorded changes and rerolls are unknown.").size(14.).color(MUTED));
+            let note = if recorded.is_some() {
+                "Advice as recorded before the pick."
+            } else {
+                "Build preview based on earlier picks. The original menu was unavailable."
+            };
+            ui.label(RichText::new(note).size(14.).color(MUTED));
             line(ui);
         } else {
             ui.label("Only a summary survives for this night.");
@@ -240,5 +263,127 @@ impl App {
                 card(ui, k, "", false, 178.).on_hover_text(k);
             }
         });
+    }
+}
+
+fn combat(ui: &mut Ui, c: &crate::combat::Combat, room: Option<(f64, Option<f64>)>) {
+    let total = c.total();
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Damage").font(heading(21.)).color(GOLD));
+        ui.label(
+            RichText::new(format!("{total:.0} dealt"))
+                .font(bold(17.))
+                .color(MINT),
+        );
+        if let Some(n) = c.taken {
+            ui.label(RichText::new(format!("{n:.0} taken")).color(LILAC));
+        }
+        if let Some(armor) = c.armor.filter(|a| *a > 0) {
+            ui.label(format!("{armor} Armor"));
+        }
+        if let Some((m, max)) = c.mana.zip(c.max_mana) {
+            ui.label(format!("{m}/{max} Magick"));
+        }
+    });
+    if let Some((outgoing, incoming)) = room {
+        let taken = incoming
+            .map(|n| format!("  ·  {n:.0} taken"))
+            .unwrap_or_default();
+        ui.label(
+            RichText::new(format!(
+                "Since first room sample   ·   {outgoing:.0} dealt{taken}"
+            ))
+            .color(MUTED),
+        );
+    }
+    for (name, n) in crate::combat::breakdown(&c.dealt) {
+        let portion = (n / total) as f32;
+        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 19.), Sense::hover());
+        let painter = ui.painter_at(row);
+        let color = match name {
+            "Attack" | "Ω Attack" | "Special" | "Ω Special" | "Cast" | "Dash-Strike" => MINT,
+            "Moros blasts" => GOLD,
+            _ => LILAC,
+        };
+        let mut track = row;
+        track.min.x += 136.;
+        track.max.x -= 115.;
+        if track.width() > 15. {
+            track = track.shrink2(vec2(0., 6.));
+            painter.rect_filled(track, 3., PANEL);
+            track.max.x = track.min.x + track.width() * portion;
+            painter.rect_filled(track, 3., color);
+        }
+        painter.text(
+            row.left_center(),
+            Align2::LEFT_CENTER,
+            name,
+            bold(14.),
+            color,
+        );
+        painter.text(
+            row.right_center(),
+            Align2::RIGHT_CENTER,
+            format!("{n:.0}   ·   {:.1}%", portion * 100.),
+            FontId::proportional(14.),
+            IVORY,
+        );
+    }
+    if let Some(from) = &c.attackers {
+        let mut sources: Vec<_> = from.iter().filter(|(_, n)| **n > 0.).collect();
+        sources.sort_by(|a, b| b.1.total_cmp(a.1));
+        if !sources.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Taken from").color(LILAC));
+                for (id, n) in sources {
+                    let source = match id.as_str() {
+                        "HephaestusUpgradeRoomWeapon" => "Hephaestus trial".into(),
+                        _ => label(id).replace('_', " "),
+                    };
+                    ui.label(format!("{source}  {n:.0}"));
+                }
+            });
+        }
+    }
+    if let Some(s) = &c.session
+        && !s.is_empty()
+    {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("This session").color(GOLD));
+            for (key, name) in [
+                ("Hits", "hits"),
+                ("Crits", "crits"),
+                ("Doubles", "double hits"),
+                ("Spent", "Magick spent"),
+                ("Gained", "regained"),
+            ] {
+                if let Some(v) = s.get(key) {
+                    ui.label(format!("{v:.0} {name}"));
+                }
+            }
+        });
+    }
+}
+
+#[test]
+fn damage_view_handles_handheld_width_and_zero_totals() {
+    for width in [320., 720., 1280.] {
+        let ctx = Context::default();
+        setup(&ctx);
+        let c=crate::combat::Combat::parse("c2,ProjectileTorchGhost/15005/MassiveSlamBlast/1000,,,WeaponTorch/60,280,80,40,5,Hits/60/Crits/10").unwrap();
+        let frame = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 640.))),
+                ..Default::default()
+            },
+            |ctx| {
+                CentralPanel::default().show(ctx, |ui| {
+                    combat(ui, &c, Some((640., Some(28.))));
+                    combat(ui, &Default::default(), None);
+                    assert!(ui.min_rect().width() <= width);
+                });
+            },
+        );
+        assert!(!frame.shapes.is_empty());
     }
 }

@@ -71,6 +71,12 @@ fn event(n: &Night, prev: Option<&Night>) -> (String, Color32) {
     {
         return (format!("Health  {}/{}", b[0], b[1]), IVORY);
     }
+    if let Some((old, current)) = prev.and_then(|p| p.combat.as_ref()).zip(n.combat.as_ref()) {
+        let delta = current.total() - old.total();
+        if delta > 0.0 {
+            return (format!("{delta:.0} damage dealt"), MINT);
+        }
+    }
     if let Some(reward) = &n.reward {
         return (reward.clone(), MUTED);
     }
@@ -105,6 +111,55 @@ fn positions(rows: &[Night]) -> Vec<f32> {
 }
 
 impl Connections {
+    pub(crate) fn prior_menu(&self, index: usize, screen: &Screen) -> Option<&crate::live::Prompt> {
+        if self.save_history || self.active.is_none() {
+            return None;
+        }
+        let depth = screen.room?;
+        let menu = self
+            .frames
+            .get(..=self.index())?
+            .iter()
+            .rev()
+            .find_map(|frame| {
+                let live = frame.live.as_ref()?;
+                let p = live.prompt.as_ref()?;
+                (frame.depth == Some(depth)
+                    && live.picks as usize == index
+                    && p.decision.kind == crate::replay::kind(&screen.giver))
+                .then_some(p)
+            })?;
+        let rows = &menu.decision.options;
+        (rows.len() == screen.options.len()
+            && rows.iter().zip(&screen.options).all(|(a, b)| {
+                a.id == b.id
+                    && a.rarity == b.rarity
+                    && a.replaces == b.replaces
+                    && a.blocked == b.blocked
+            }))
+        .then_some(menu)
+    }
+    pub(crate) fn room_damage(&self) -> Option<(f64, Option<f64>)> {
+        if self.active.is_none() || self.save_history {
+            return None;
+        }
+        let i = self.index();
+        let n = self.frames.get(i)?;
+        let end = n.combat.as_ref()?;
+        let start = self.frames[..=i]
+            .iter()
+            .rev()
+            .take_while(|r| r.depth == n.depth && r.number == n.number)
+            .filter_map(|r| r.combat.as_ref())
+            .last()?;
+        let dealt = end.total() - start.total();
+        let taken = end
+            .taken
+            .zip(start.taken)
+            .map(|(e, s)| e - s)
+            .filter(|n| *n >= 0.);
+        (dealt > 0. || taken.is_some_and(|n| n > 0.)).then_some((dealt.max(0.), taken))
+    }
     fn index(&self) -> usize {
         let end = self.frames.len().saturating_sub(1);
         self.cursor.unwrap_or(end).min(end)
@@ -498,4 +553,38 @@ mod tests {
             assert!(!frame.shapes.is_empty());
         }
     }
+}
+
+#[test]
+fn recorded_menu_requires_prior_matching_rows() {
+    let (p, _) = crate::bridge::parse(
+        "1|8|boon|24/80|TorchDetonateAspect|ZeusWeaponBoon,Rare,,0|ZeusManaBoon,Common,,0",
+    )
+    .unwrap();
+    let mut screen = Screen {
+        giver: "ZeusUpgrade".into(),
+        room: Some(2),
+        options: p.decision.options.clone(),
+    };
+    screen.options[0].chosen = Some(true);
+    let menu = Night {
+        depth: Some(2),
+        live: Some(crate::live::State {
+            prompt: Some(p.clone()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut c = Connections {
+        active: Some("night-sample12.archive".into()),
+        frames: vec![Night::default(), menu],
+        cursor: Some(0),
+        ..Default::default()
+    };
+    assert!(c.prior_menu(0, &screen).is_none());
+    c.cursor = None;
+    assert_eq!(c.prior_menu(0, &screen), Some(&p));
+    assert!(c.prior_menu(1, &screen).is_none());
+    screen.options.reverse();
+    assert!(c.prior_menu(0, &screen).is_none());
 }

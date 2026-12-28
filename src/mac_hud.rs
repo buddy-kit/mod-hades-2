@@ -306,6 +306,19 @@ fn goals(ui: &mut Ui, n: &Night, build: Option<&builds::Build>) {
                 }),
             );
         }
+        if let Some(c) = &n.combat
+            && c.total() > 0.
+        {
+            let taken = c
+                .taken
+                .map(|v| format!("  ·  {v:.0} taken"))
+                .unwrap_or_default();
+            ui.label(
+                RichText::new(format!("{:.0} dealt{taken}", c.total()))
+                    .size(14.)
+                    .color(MUTED),
+            );
+        }
         if let Some(g) = &n.reward {
             ui.label(format!("Room reward  ·  {g}"));
         } else if let Some(pool) = &n.next_pool {

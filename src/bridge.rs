@@ -13,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub fn parse(line: &str) -> Result<crate::live::Prompt> {
+pub fn parse(line: &str) -> Result<(crate::live::Prompt, Option<crate::combat::Combat>)> {
     let mut fields = line.split('|');
     ensure!(fields.next() == Some("1"), "unknown wire version");
     let _revision = fields.next().context("missing revision")?.parse::<u64>()?;
@@ -44,9 +44,19 @@ pub fn parse(line: &str) -> Result<crate::live::Prompt> {
     let mut health_costs = Vec::new();
     let mut gold = None;
     let mut reroll = None;
+    let mut combat = None;
+    let mut lives = None;
     for row in fields {
+        if row.starts_with("c2,") {
+            combat = crate::combat::Combat::parse(row);
+            continue;
+        }
         let values: Vec<_> = row.split(',').collect();
         match values.as_slice() {
+            ["lives", left, max] if lives.is_none() => {
+                lives = Some([left.parse()?, max.parse()?]);
+                continue;
+            }
             ["gold", n] if kind == Kind::Shop && gold.is_none() => {
                 gold = Some(n.parse()?);
                 continue;
@@ -63,7 +73,9 @@ pub fn parse(line: &str) -> Result<crate::live::Prompt> {
             4
         };
         ensure!(
-            values.len() == count && matches!(values[3], "0" | "1"),
+            (values.len() == count
+                || (matches!(kind, Kind::Boon | Kind::Hammer) && values.len() == 5))
+                && matches!(values[3], "0" | "1"),
             "bad offer"
         );
         ensure!(
@@ -83,6 +95,14 @@ pub fn parse(line: &str) -> Result<crate::live::Prompt> {
             prices.push(values[4].parse()?);
         }
         options.push(Offer {
+            bonus_permille: if matches!(kind, Kind::Boon | Kind::Hammer) {
+                values
+                    .get(4)
+                    .and_then(|v| v.parse().ok())
+                    .filter(|&v| v > 0 && v <= 9000)
+            } else {
+                None
+            },
             id: values[0].into(),
             rarity: values[1].into(),
             replaces: (!values[2].is_empty()).then(|| values[2].to_owned()),
@@ -106,17 +126,26 @@ pub fn parse(line: &str) -> Result<crate::live::Prompt> {
         !d.options.is_empty() && d.held.len() <= 512,
         "invalid decision"
     );
-    Ok(crate::live::Prompt {
-        decision: d,
-        reroll,
-        health_costs,
-        ..Default::default()
-    })
+    Ok((
+        crate::live::Prompt {
+            decision: d,
+            reroll,
+            health_costs,
+            lives,
+            ..Default::default()
+        },
+        combat,
+    ))
 }
 fn response(line: &str) -> Result<String> {
-    let mut prompt = parse(line)?;
+    let (mut prompt, combat) = parse(line)?;
     prompt.decision.selected()?;
-    prompt.evaluate(crate::peers::overlay().as_ref(), None);
+    prompt.evaluate(
+        crate::peers::overlay().as_ref(),
+        prompt.lives,
+        combat.as_ref(),
+        None,
+    );
     Ok(prompt.message())
 }
 fn step(dir: &Path, tick: u64) -> Result<()> {

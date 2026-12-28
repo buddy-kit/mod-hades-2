@@ -223,3 +223,116 @@ fn moros_second_hammer_and_survival_budget() {
     assert_eq!(rank(&d, 3), Some(0));
     assert_eq!(pick(&d), Some(0));
 }
+
+fn evaluate_combat(
+    kind: Kind,
+    held: &[&str],
+    opts: &[&str],
+    combat: &crate::combat::Combat,
+) -> crate::live::Prompt {
+    let mut p = crate::live::Prompt {
+        decision: decision("moros", kind, held, opts),
+        ..Default::default()
+    };
+    p.evaluate(None, None, Some(combat), None);
+    p
+}
+
+#[test]
+fn moros_blows_and_detonations_do_not_double_count() {
+    let combat=crate::combat::Combat::parse("c2,ProjectileTorchGhost/3000/ProjectileTorchGhostLarge/2000/ProjectileTorchGhostExplosion/3000/ProjectileTorchOrbitEx/2000,,,WeaponTorch/150,0,100,100,0").unwrap();
+    let mut p = evaluate_combat(
+        Kind::Hammer,
+        &[],
+        &["TorchMoveSpeedTrait", "TorchSpecialImpactTrait"],
+        &combat,
+    );
+    p.decision.options[0].bonus_permille = Some(300);
+    p.evaluate(None, None, Some(&combat), None);
+    assert_eq!(p.estimates, ["~+15.0% before stacking", "30% Moros blasts"]);
+    assert_eq!(p.best.as_ref().unwrap().index, 1);
+    let bytes = serde_json::to_vec(&p).unwrap();
+    let replay: crate::live::Prompt = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(replay, p);
+}
+
+#[test]
+fn armor_and_lives_change_the_defensive_pick() {
+    let mut c = crate::combat::Combat::parse(
+        "c2,ProjectileTorchGhost/5000/ProjectileTorchGhostExplosion/5000,,,,280,140,80,0",
+    )
+    .unwrap();
+    let mut p = evaluate_combat(
+        Kind::Boon,
+        &[],
+        &["ApolloWeaponBoon", "ManaToHealthBoon"],
+        &c,
+    );
+    p.decision.health = Some([20, 100]);
+    p.decision.options[0].bonus_permille = Some(400);
+    p.evaluate(None, Some([0, 3]), Some(&c), None);
+    assert_eq!(p.best.as_ref().unwrap().index, 1);
+    assert_eq!(p.estimates[1], "~+28 max HP");
+    c.armor = Some(80);
+    p.evaluate(None, Some([3, 3]), Some(&c), None);
+    assert_eq!(p.best.as_ref().unwrap().index, 0);
+    p.decision.options[0].blocked = true;
+    p.decision.options[1].replaces = Some("HeraSpecialBoon".into());
+    p.evaluate(None, None, Some(&c), None);
+    assert!(p.best.is_none());
+    assert!(p.estimates.iter().all(String::is_empty));
+}
+
+#[test]
+fn recent_damage_can_switch_pom_without_using_later_picks() {
+    let c =
+        crate::combat::Combat::parse("c2,MassiveSlamBlast/6500/ZeusEchoStrike/3500,,,,0,80,40,0")
+            .unwrap();
+    let ids = ["HephaestusSpecialBoon", "ZeusWeaponBoon"];
+    let mut p = evaluate_combat(Kind::Pom, &ids, &ids, &c);
+    assert_eq!(p.best.as_ref().unwrap().index, 0);
+    let recent = crate::combat::Counts::from([("ZeusEchoStrike".into(), 700.)]);
+    p.evaluate(None, None, Some(&c), Some(&recent));
+    assert_eq!(p.best.as_ref().unwrap().index, 1);
+    p.evaluate(None, None, None, None);
+    assert!(p.estimates.is_empty() && p.best.is_none());
+}
+
+#[test]
+fn measured_shave_and_proc_opportunities() {
+    let c = crate::combat::Combat::parse(
+        "c2,MassiveSlamBlast/9000,,,,120,80,40,0,Shave2/40/BlastHits/30",
+    )
+    .unwrap();
+    let mut p = evaluate_combat(
+        Kind::Boon,
+        &[],
+        &["MassiveDamageBoon", "HephaestusManaBoon"],
+        &c,
+    );
+    p.decision.options[1].rarity = "Rare".into();
+    p.evaluate(None, None, Some(&c), None);
+    assert!(p.estimates[1].contains("4 HP"));
+    assert!(p.best.unwrap().reason.contains("225 extra base"));
+}
+
+#[test]
+fn additive_stacks_and_proximity_use_matching_hit_samples() {
+    let c=crate::combat::Combat::parse("c2,WeaponDagger/20000,,,,20,80,40,0,Attack/20000/AttackBase/10000/AttackSamples/100/AttackRanged/20000/AttackClose/5000").unwrap();
+    let mut p = evaluate_combat(
+        Kind::Boon,
+        &[],
+        &["ApolloWeaponBoon", "AphroditeWeaponBoon"],
+        &c,
+    );
+    p.decision.options[0].bonus_permille = Some(400);
+    p.decision.options[1].bonus_permille = Some(800);
+    p.evaluate(None, None, Some(&c), None);
+    assert_eq!(
+        p.estimates,
+        ["~+20.0% estimated total", "~+20.0% estimated total"]
+    );
+    p.decision.held.push("AllCloseBoon".into());
+    p.evaluate(None, None, Some(&c), None);
+    assert_eq!(p.estimates[1], "~+40.0% estimated total");
+}

@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- In-game — Clear Mac offers after a confirmed pick even while the menu is closing.
+
 - In-game — Keep the overlay hidden at startup and in the Crossroads. Expired Mac telemetry no longer shows build targets from a previous checkpoint.
 - In-game — Restore map discovery on Mac by staging real directories. Unsupported volumes use checkpoint mode.
 
@@ -20,6 +22,9 @@
 - Desktop — Browse General, Connections and Hades II separately in Settings. Use triggers to switch sections and the D-pad to move or adjust values. Each section remembers the selected row. Find Copy launch command under Hades II.
 
 ### Added
+
+- Desktop + In-game — Rank supported boons, Poms and Hammers with observed damage sources, build goals and defensive needs. The Mac overlay can estimate the effect of stacking and range from observed hits.
+- Desktop — See damage by source and incoming damage at each recorded moment. Matched choices retain their original pre-pick advice.
 
 - Desktop — Scrub recorded events, play at two speeds and bookmark moments locally. Step between events with the D-pad and switch recordings with the triggers.
 

@@ -49,6 +49,7 @@ pub fn read(f: &File) -> Result<Vec<Night>> {
         let n: Night = serde_json::from_slice(&line)?;
         ensure!(
             n.number > 0
+                && n.combat.as_ref().is_none_or(crate::combat::Combat::valid)
                 && n.traits.len() <= 512
                 && n.live
                     .as_ref()
@@ -59,6 +60,8 @@ pub fn read(f: &File) -> Result<Vec<Night>> {
                             && d.held.len() <= 512
                             && d.prices.len() <= 32
                             && p.health_costs.len() <= 32
+                            && p.estimates.len() <= d.options.len()
+                            && p.estimates.iter().all(|s| s.len() <= 160)
                             && p.best.as_ref().is_none_or(|a| a.index < d.options.len())
                     })
                 && n.screens.len() <= 256
@@ -170,7 +173,7 @@ impl Recorder {
                 && prev.depth == n.depth
                 && prev.traits == n.traits
                 && prev.spent_here == n.spent_here
-                && (prev.health == n.health
+                && ((prev.health == n.health && prev.combat == n.combat)
                     || n.seconds
                         .zip(prev.seconds)
                         .is_some_and(|(t, s)| t.saturating_sub(s) < 10))
