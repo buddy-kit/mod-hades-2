@@ -13,6 +13,8 @@
 
 ### Added
 
+- Desktop — Scrub recorded events, play at two speeds and bookmark moments locally. Step between events with the D-pad and switch recordings with the triggers.
+
 - In-game — See live boon, Pom, Hammer, shop and exit choices on Mac. Buddy reads a temporary script copy at launch and leaves the Steam installation intact.
 - Desktop — Review event-time advice, gold, rerolls and Death Defiance changes from the Mac Bridge in local and shared recordings.
 

@@ -74,10 +74,13 @@ impl App {
                 format!("Time  {t}"),
                 format!("Depth  {}", n.depth.map_or("—".into(), |d| d.to_string())),
                 format!("Fear  {}", n.fear.map_or("—".into(), |v| v.to_string())),
-                if n.screens.len() == 1 {
-                    "1 choice".into()
-                } else {
-                    format!("{} choices", n.screens.len())
+                match n
+                    .live
+                    .as_ref()
+                    .map_or(n.screens.len(), |l| l.picks as usize)
+                {
+                    1 => "1 choice".into(),
+                    count => format!("{count} choices"),
                 },
             ] {
                 ui.add(

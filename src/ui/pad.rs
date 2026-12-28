@@ -242,7 +242,19 @@ impl App {
             };
             TopBottomPanel::bottom("controller").show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    if self.tab == Tab::Settings {
+                    if self.tab == Tab::History && self.connections.recording_selected() {
+                        let mark = names
+                            .rsplit("   ")
+                            .next()
+                            .unwrap_or("")
+                            .split_whitespace()
+                            .next()
+                            .unwrap_or("");
+                        ui.colored_label(MINT, format!("{mark} · mark"));
+                        ui.label(
+                            "D-pad · events    Triggers · runs    Back · follow    Bumpers · pages",
+                        );
+                    } else if self.tab == Tab::Settings {
                         ui.colored_label(MINT, names.rsplit_once("   ").map_or(names, |s| s.0));
                         ui.label("D-pad · move / adjust    Triggers · sections    Bumpers · pages");
                     } else {
@@ -251,6 +263,26 @@ impl App {
                     }
                 });
             });
+        }
+        if self.tab == Tab::History
+            && self.connections.recording_selected()
+            && !Popup::is_any_open(ctx)
+        {
+            match pad.focus.take() {
+                Some(FocusDirection::Left | FocusDirection::Up) => {
+                    self.connections.step_event(-1, &mut self.screen)
+                }
+                Some(FocusDirection::Right | FocusDirection::Down) => {
+                    self.connections.step_event(1, &mut self.screen)
+                }
+                _ => (),
+            }
+            if pad.back {
+                self.connections.follow(&mut self.screen);
+            }
+            if pad.add {
+                self.connections.mark();
+            }
         }
         if pad.back {
             pad.back = false;

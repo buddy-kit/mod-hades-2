@@ -21,6 +21,7 @@ enum Host {
     Local,
     Peer(String),
 }
+mod timeline;
 type PairResult = anyhow::Result<(String, Option<Published>)>;
 #[derive(Default)]
 pub(super) struct Connections {
@@ -39,11 +40,13 @@ pub(super) struct Connections {
     pinned: bool,
     save_history: bool,
     entries: Vec<(String, PathBuf, SystemTime)>,
+    titles: std::collections::HashMap<PathBuf, String>,
     active: Option<PathBuf>,
     last: Option<Instant>,
     stamp: Option<SystemTime>,
     frames: Vec<Night>,
     cursor: Option<usize>,
+    transport: timeline::Transport,
 }
 impl Connections {
     pub fn local_live(&mut self) -> bool {
@@ -81,6 +84,7 @@ impl Connections {
         self.cursor = None;
         self.stamp = None;
         self.frames.clear();
+        self.restore_marks();
     }
     fn reset_source(&mut self) {
         self.select(None, false);
@@ -404,7 +408,9 @@ impl Connections {
                             "{} · {} · {}",
                             label,
                             if live { "Live" } else { "Replay" },
-                            &n[6..12]
+                            self.titles
+                                .entry(path.clone())
+                                .or_insert_with(|| title(&path).unwrap_or_else(|| n[6..12].into()))
                         ),
                         path,
                         time,
@@ -418,6 +424,8 @@ impl Connections {
                 std::cmp::Reverse(*t),
             )
         });
+        let visible: std::collections::HashSet<_> = entries.iter().map(|e| &e.1).collect();
+        self.titles.retain(|p, _| visible.contains(p));
         self.entries = entries;
         let previous = self.active.clone();
         if let Some(path) = &self.active {
@@ -437,6 +445,14 @@ impl Connections {
             self.pinned = false;
         }
         if self.active != previous {
+            if previous
+                .as_ref()
+                .is_some_and(|p| Some(&p.with_extension("archive")) == self.active.as_ref())
+            {
+                self.stamp = None;
+                return;
+            }
+            self.restore_marks();
             self.cursor = None;
             self.stamp = None;
             self.frames.clear();
@@ -449,6 +465,7 @@ impl Connections {
         current: Option<&Night>,
     ) -> Option<Night> {
         self.scan();
+        ui.ctx().request_repaint_after(Duration::from_secs(1));
         let remote = self.remote();
         if remote && self.entries.is_empty() {
             let Some(d) = self.current() else {
@@ -487,7 +504,7 @@ impl Connections {
         let mut selected = None;
         ComboBox::from_id_salt("Source")
             .selected_text(title)
-            .width(ui.available_width().min(360.))
+            .width(ui.available_width().min(480.))
             .show_ui(ui, |ui| {
                 if ui
                     .selectable_label(!self.pinned, "Latest recording")
@@ -520,13 +537,13 @@ impl Connections {
         if self.active.is_none() && !self.save_history {
             ui.label("No Buddy recordings yet. Launch Hades II with the Bridge to record your next night.");
         }
-        let active = self.active.as_ref()?;
-        let Some((_, _, stamp)) = self.entries.iter().find(|e| e.1 == *active) else {
+        let active = self.active.clone()?;
+        let Some((_, _, stamp)) = self.entries.iter().find(|e| e.1 == active) else {
             ui.label("Recording unavailable.");
             return None;
         };
         if Some(*stamp) != self.stamp {
-            let Ok(rows) = fs::File::open(active)
+            let Ok(rows) = fs::File::open(&active)
                 .map_err(anyhow::Error::from)
                 .and_then(|f| recordings::read(&f))
             else {
@@ -536,6 +553,7 @@ impl Connections {
             self.frames = rows;
             self.stamp = Some(*stamp);
             if self.cursor.is_none() {
+                self.transport.jump = true;
                 *screen = self.frames.last()?.screens.len().saturating_sub(1);
             }
         }
@@ -543,31 +561,7 @@ impl Connections {
             ui.label("Waiting for a complete checkpoint.");
             return None;
         }
-        let end = self.frames.len() - 1;
-        let mut i = self.cursor.unwrap_or(end).min(end);
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("‹ Earlier").clicked() {
-                i = i.saturating_sub(1);
-                self.pinned = true;
-                self.cursor = Some(i);
-                *screen = 0;
-            }
-            ui.label(format!("Checkpoint {} / {}", i + 1, end + 1));
-            if ui.button("Later ›").clicked() {
-                i = (i + 1).min(end);
-                self.pinned = true;
-                self.cursor = Some(i);
-                *screen = 0;
-            }
-            if ui
-                .selectable_label(self.cursor.is_none(), "Follow latest")
-                .clicked()
-            {
-                i = end;
-                self.cursor = None;
-                *screen = self.frames[i].screens.len().saturating_sub(1);
-            }
-        });
+        let i = self.timeline(ui, screen);
         let n = self.frames.get(i)?;
         // An older recorder can omit fields present in the same local checkpoint.
         if self.cursor.is_none()
@@ -581,6 +575,25 @@ impl Connections {
         }
         Some(n.clone())
     }
+}
+
+fn title(path: &std::path::Path) -> Option<String> {
+    use std::io::{BufRead, Read};
+    let mut row = Vec::new();
+    std::io::BufReader::new(fs::File::open(path).ok()?)
+        .take(256 << 10)
+        .read_until(b'\n', &mut row)
+        .ok()?;
+    let n: Night = serde_json::from_slice(&row).ok()?;
+    let weapon = if n.aspect.is_empty() {
+        crate::plans::weapon(&n.weapon)
+    } else {
+        crate::plans::aspect(&n.aspect)
+    };
+    let start = n
+        .seconds
+        .map_or(String::new(), |s| format!(" · {}:{:02}", s / 60, s % 60));
+    Some(format!("#{} · {}{}", n.number, weapon, start))
 }
 
 fn matching_checkpoint(row: &Night, save: &Night) -> bool {
