@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Desktop — Show Keepsake icons and distinguish Max Health and Max Magick increases in Chronicle. Refresh older private caches on viewers without a game installation.
+- Desktop + In-game — Use game artwork for supported room rewards and preserve icon proportions.
+
 - Desktop — Size the Hades II Dock icon consistently with Ravenswatch on macOS.
 
 - In-game — Clear Mac offers after a confirmed pick even while the menu is closing.
