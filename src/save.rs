@@ -12,6 +12,7 @@ enum Field {
     Game,
     History,
     Run,
+    Room,
     Hero,
     All,
 }
@@ -24,6 +25,13 @@ impl Field {
             (Game, "RunHistory") => History,
             (Root, "CurrentRun") | (History, _) => Run,
             (Run, "Hero") => Hero,
+            (Run, "CurrentRoom") => Room,
+            (
+                Room,
+                "ChosenRewardType" | "ForceLootName" | "ExitsUnlocked" | "OfferedRewards"
+                | "ExitDoorRooms" | "UnavailableDoors",
+            ) => All,
+            (Run, "NextRewardStoreName") => All,
             (
                 Run,
                 "RunResult" | "Cleared" | "KilledByName" | "EndingRoomName" | "RunDepthCache"

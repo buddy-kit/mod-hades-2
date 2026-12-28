@@ -51,6 +51,12 @@ pub struct Night {
     pub outcome: String,
     pub traits: Vec<String>,
     pub screens: Vec<Screen>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reward: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_pool: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exits: Vec<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Profile {
@@ -80,21 +86,46 @@ fn rows(v: &Value) -> Vec<(u32, &Value)> {
 fn flag(v: &Value) -> Option<bool> {
     v.as_bool().or_else(|| v.as_str()?.parse().ok())
 }
+fn reward_name(kind: Option<&str>, loot: &Value) -> Option<String> {
+    match kind {
+        Some("MetaCardPointsCommonDrop") => Some("Ashes".into()),
+        Some("MetaCurrencyDrop" | "MetaCurrencyBigDrop") => Some("Bones".into()),
+        Some("GiftDrop") => Some("Nectar".into()),
+        Some("MaxHealthDrop") => Some("Centaur Heart".into()),
+        Some("MaxManaDrop") => Some("Soul Tonic".into()),
+        Some("WeaponUpgrade") => Some("Daedalus Hammer".into()),
+        Some("StackUpgrade") => Some("Pom of Power".into()),
+        Some("RoomMoneyDrop") => Some("Gold Crowns".into()),
+        Some("Boon") => loot
+            .as_str()
+            .and_then(|k| k.strip_suffix("Upgrade"))
+            .filter(|g| crate::icons::GODS.contains(g))
+            .map(str::to_owned),
+        _ => None,
+    }
+}
+
 fn night(number: u32, r: &Value) -> Night {
     let hero = &r["Hero"];
-    let mut traits: Vec<_> = r["TraitCache"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter(|(_, v)| v.as_f64().is_some_and(|x| x > 0.) || v.as_bool() == Some(true))
-        .map(|(k, _)| k.clone())
+    // A nonempty TraitCache can still omit the equipped Aspect and new boons.
+    let mut traits: Vec<String> = rows(&hero["Traits"])
+        .iter()
+        .filter_map(|(_, v)| {
+            v["Name"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+        })
         .collect();
     if traits.is_empty() {
         traits.extend(
-            rows(&hero["Traits"])
-                .iter()
-                .filter_map(|(_, v)| v["Name"].as_str().map(String::from)),
-        )
+            r["TraitCache"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(_, v)| v.as_f64().is_some_and(|x| x > 0.) || v.as_bool() == Some(true))
+                .map(|(k, _)| k.clone()),
+        );
     }
     traits.sort();
     traits.dedup();
@@ -152,7 +183,45 @@ fn night(number: u32, r: &Value) -> Night {
                 .collect(),
         })
         .collect();
+    let room = &r["CurrentRoom"];
+    let unlocked = flag(&room["ExitsUnlocked"]) == Some(true);
+    let reward = if unlocked {
+        None
+    } else {
+        reward_name(room["ChosenRewardType"].as_str(), &room["ForceLootName"])
+    };
+    let mut exits = Vec::new();
+    if unlocked {
+        for (id, offer) in rows(&room["OfferedRewards"]) {
+            let key = id.to_string();
+            let Some(dest) = room["ExitDoorRooms"][&key].as_str() else {
+                continue;
+            };
+            if !room["UnavailableDoors"][&key].is_null() {
+                continue;
+            }
+            let kind = offer["Type"].as_str();
+            let label = if kind == Some("TrialUpgrade") && dest.starts_with("Chaos_") {
+                Some("Chaos Gate".to_string())
+            } else {
+                reward_name(kind, &offer["ForceLootName"])
+            };
+            if let Some(name) = label
+                && exits.len() < 4
+            {
+                exits.push(name);
+            }
+        }
+    }
+    let next_pool = match (unlocked, r["NextRewardStoreName"].as_str()) {
+        (true, Some("MetaProgress")) => Some("Meta progress".into()),
+        (true, Some("RunProgress")) => Some("Run progress".into()),
+        _ => None,
+    };
     Night {
+        reward,
+        next_pool,
+        exits,
         number,
         weapon,
         aspect,
@@ -224,6 +293,39 @@ mod tests {
             assert!(p.current.is_none());
             assert_eq!(p.history.len(), 1);
         }
+    }
+    #[test]
+    fn equipped_traits_override_partial_cache_and_doors_stay_unknown() {
+        let mut r = json!({"TraitCache":{"CritFamiliar":1,"ZeusSpecialBoon":1},
+           "Hero":{"Traits":{"1":{"Name":"TorchDetonateAspect"},"6":{"Name":"HephaestusSpecialBoon"}}},
+           "CurrentRoom":{"ChosenRewardType":"Boon","ForceLootName":"HephaestusUpgrade"},
+           "NextRewardStoreName":"MetaProgress"});
+        let start = night(1, &r);
+        assert_eq!(start.aspect, "TorchDetonateAspect");
+        assert_eq!(
+            start.traits,
+            ["HephaestusSpecialBoon", "TorchDetonateAspect"]
+        );
+        assert_eq!(start.reward.as_deref(), Some("Hephaestus"));
+        assert!(start.next_pool.is_none());
+        r["CurrentRoom"]["ExitsUnlocked"] = json!(true);
+        let end = night(1, &r);
+        assert!(end.reward.is_none());
+        assert_eq!(end.next_pool.as_deref(), Some("Meta progress"));
+        assert!(end.screens.is_empty());
+        r["CurrentRoom"] = json!({"ChosenRewardType":"MetaCardPointsCommonDrop"});
+        assert_eq!(night(1, &r).reward.as_deref(), Some("Ashes"));
+        assert_eq!(
+            night(1, &json!({"TraitCache":{"DaggerHomingThrowAspect":1}})).aspect,
+            "DaggerHomingThrowAspect"
+        );
+    }
+    #[test]
+    fn recorded_exits_require_matching_destination_and_reward() {
+        let mut r = json!({"CurrentRoom":{"ExitsUnlocked":true,"ExitDoorRooms":{"11":"Chaos_01","8":"F_Combat","7":"F_Combat"},"OfferedRewards":{"11":{"Type":"TrialUpgrade"},"10":{"Type":"WeaponUpgrade"},"8":{"Type":"RoomMoneyDrop"},"7":{"Type":"Boon"}},"UnavailableDoors":{"8":true}}});
+        assert_eq!(night(1, &r).exits, ["Chaos Gate"]);
+        r["CurrentRoom"]["ExitsUnlocked"] = json!(false);
+        assert!(night(1, &r).exits.is_empty());
     }
     #[test]
     fn no_fabricated_pick() {

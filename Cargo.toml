@@ -1,6 +1,6 @@
 [package]
 name = "hades2-buddy"
-version = "0.1.0-alpha.6"
+version = "0.1.0-alpha.8"
 edition = "2024"
 publish = false
 
@@ -28,6 +28,13 @@ libloading = "0.8"
 x11rb = {version="0.13", features=["shape"]}
 [target.'cfg(target_os = "macos")'.dependencies]
 core-text = "21"
+winit = {version = "0.30", default-features = false}
+eframe = {version = "=0.33.3", default-features = false, features = ["default_fonts", "glow"]}
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "NSWorkspace", "NSRunningApplication", "NSApplication", "NSResponder", "NSWindow"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFArray", "CFDictionary", "CFNumber", "CFString"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGGeometry", "CGWindow"] }
+
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSEnumerator", "NSArray", "NSString"] }
 objc2-game-controller = { version = "0.3.2", default-features = false, features = [
     "std", "GCController", "GCControllerAxisInput", "GCControllerButtonInput",

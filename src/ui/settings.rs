@@ -330,6 +330,11 @@ impl Settings {
         {
             buddy_plugin_api::open_games(ui.ctx());
         }
+        if let Some(mode) = buddy_plugin_api::network_mode(ui.ctx())
+            && self.action(ui, "Networking", mode.label())
+        {
+            buddy_plugin_api::open_network(ui.ctx());
+        }
         group(ui, "Controls");
         if self.action(
             ui,
@@ -357,7 +362,7 @@ impl Settings {
         ui.vertical_centered(|ui| {
             ui.label(
                 RichText::new(format!(
-                    "Hades II   ·   {}      /      Buddy SDK 0.2.0",
+                    "Hades II   ·   {}      /      Buddy",
                     env!("CARGO_PKG_VERSION")
                 ))
                 .size(14.)
@@ -368,14 +373,31 @@ impl Settings {
 }
 impl App {
     fn game_settings(&mut self, ui: &mut Ui) {
-        #[cfg(target_os = "linux")]
         if let Ok(exe) = std::env::current_exe() {
             group(ui, "In-game overlay");
+            #[cfg(target_os = "linux")]
             note(
                 ui,
-                "Show two checkpoint goals on SteamOS. Add the wrapper to Hades II launch options and keep any existing options. Exact offers need the optional observer.",
+                "Show two checkpoint goals on SteamOS. Exact offers need the optional observer.",
+            );
+            #[cfg(target_os = "macos")]
+            note(
+                ui,
+                "Show build targets and your last recorded choice. Picks appear after the game saves. The panel hides when you switch apps.",
+            );
+            note(
+                ui,
+                "Use this in Hades II launch options. Keep existing arguments.",
             );
             let cmd = format!("\"{}\" --play -- %command%", exe.display());
+            #[cfg(target_os = "macos")]
+            let cmd = if std::path::Path::new("/Applications/Buddy.app/Contents/MacOS/buddy")
+                .is_file()
+            {
+                r#""/Applications/Buddy.app/Contents/MacOS/buddy" --bridge --game hades2 -- %command%"#.to_owned()
+            } else {
+                cmd
+            };
             if self.settings.action(ui, "Copy launch command", "Steam  ›") {
                 ui.ctx().copy_text(cmd.clone());
             }

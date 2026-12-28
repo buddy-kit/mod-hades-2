@@ -7,9 +7,12 @@
 - Desktop — The Mac plugin runs as a single native executable and reads Hades II checkpoints directly.
 
 - Desktop + In-game — Use Caesar Dressing for headings and prefer a locally installed P22 Underground SC Heavy for body text and overlay advice. Both platforms work without the optional font.
-- Desktop — Browse General, Connections and Hades II separately in Settings. Use triggers to switch sections and the D-pad to move or adjust values. Each section remembers the selected row. Find Copy launch command on SteamOS under Hades II.
+- Desktop — Browse General, Connections and Hades II separately in Settings. Use triggers to switch sections and the D-pad to move or adjust values. Each section remembers the selected row. Find Copy launch command under Hades II.
 
 ### Added
+
+- In-game — Follow build and Hammer targets in a click-through Mac overlay and review the last recorded boon selection with local artwork.
+- Desktop + In-game — Start the recorder from Steam with Buddy Bridge and use Buddy’s existing network service. See the saved reward pool and partial exit information where available.
 
 - Desktop — Choose a trusted Buddy device in the header before its first Hades II recording arrives. Follow its latest night or stay on a specific replay.
 - Desktop + CLI — Use a private boon icon cache on personal viewers without a complete game installation. Check device names and Hades II access with `--peers list`.
@@ -33,5 +36,7 @@
 - In-game — Test an optional SteamOS observer for ordinary visible exits and choice screens with an existing Hell2Modding profile. The native checkpoint reader remains independent.
 
 ### Fixed
+
+- Desktop + In-game — Read the equipped Aspect and boons from the hero when the trait cache omits active items. Skip build targets that would displace a held core boon.
 
 - Desktop + In-game — Keep completed nights out of live recordings and overlay targets, even when the save retains the final state. Selecting a local night exits peer playback.

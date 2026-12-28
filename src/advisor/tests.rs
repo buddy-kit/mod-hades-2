@@ -135,3 +135,55 @@ fn shop_only_ranks_affordable_visible_rewards() {
     d.gold = Some(25);
     assert_eq!(pick(&d), None);
 }
+
+#[test]
+fn targets_respect_equipped_slots_and_room_god() {
+    let p = crate::plans::PLANS
+        .iter()
+        .find(|p| p.key == "moros")
+        .unwrap();
+    let mut n = crate::model::Night {
+        traits: vec!["HephaestusSpecialBoon".into()],
+        ..Default::default()
+    };
+    assert_eq!(super::targets(&n, p), ["ApolloWeaponBoon", "HeraManaBoon"]);
+    n.reward = Some("Daedalus Hammer".into());
+    assert_eq!(super::targets(&n, p), p.hammers);
+    n.traits.push(p.hammers[0].into());
+    assert_eq!(super::targets(&n, p), p.hammers[1..]);
+    n.reward = Some("Demeter".into());
+    assert_eq!(
+        super::targets(&n, p),
+        ["DemeterManaBoon", "DemeterCastBoon"]
+    );
+}
+
+#[test]
+fn moros_values_a_hammer_over_gold() {
+    let d = decision(
+        "moros",
+        Kind::Door,
+        &["HephaestusSpecialBoon"],
+        &["RoomMoneyDrop", "WeaponUpgrade"],
+    );
+    assert_eq!(pick(&d), Some(1));
+}
+
+#[test]
+fn moros_gives_the_orbit_more_time() {
+    let mut d = decision(
+        "moros",
+        Kind::Hammer,
+        &["HephaestusSpecialBoon"],
+        &[
+            "TorchSpecialImpactTrait",
+            "TorchAttackSpeedTrait",
+            "TorchLongevityTrait",
+        ],
+    );
+    assert_eq!(pick(&d), Some(0));
+    d.options.swap(0, 2);
+    assert_eq!(pick(&d), Some(2));
+    d.options[2].blocked = true;
+    assert_ne!(pick(&d), Some(2));
+}

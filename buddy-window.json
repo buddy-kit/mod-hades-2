@@ -1,6 +1,8 @@
 {
   "title": "Buddy · Hades II",
   "shared_settings": true,
+  "network_host_v1": true,
+  "bridge_v1": true,
   "size": [1180, 800],
   "minimum": [480, 320],
   "fit": [760, 520]

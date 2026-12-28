@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage a Buddy 0.2.0 plugin, optionally with a local test manifest."""
+"""Stage a Buddy plugin, optionally with a local test manifest."""
 import argparse
 import json
 import os
@@ -27,7 +27,7 @@ def notices(target, dest):
         if name == "epaint_default_fonts":
             files.extend((root / "fonts").glob("*.txt"))
         for project in ("egui", "profiling", "objc2"):
-            if ("/" + project in (package["repository"] or "") or project == "objc2" and name == "dispatch2") and (
+            if ("/" + project in (package["repository"] or "") or project == "objc2" and name in ("dispatch", "dispatch2")) and (
                     not files or name == "epaint_default_fonts"):
                 files.append(ROOT / "licenses" / (project + ".txt"))
         if not files and package["license"] in ("MIT OR Apache-2.0", "Apache-2.0 OR MIT"):
