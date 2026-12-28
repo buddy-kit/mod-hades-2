@@ -77,6 +77,11 @@ CurrentRun=nil
 sample("|idle")
 local function passthrough(...) return ... end
 DamageEnemy, DamageHero = passthrough, passthrough
+WeaponSets={HeroPrimaryWeapons={"WeaponTorch"}}
+CalculateDamageMultipliers=function(...)
+    damageMultipliers=1.5
+    return 3,nil,4
+end
 ManaDelta = function(change)
     CurrentRun.Hero.Mana = math.min(100, CurrentRun.Hero.Mana + change)
     return nil, change, nil
@@ -89,6 +94,10 @@ local hit = {AttackerTable=hero, DamageAmount=90, SourceProjectile="MassiveSlamB
 local _,saved = DamageEnemy({},hit)
 assert(saved==hit and hit.DamageAmount==90)
 DamageEnemy({},{AttackerTable={},DamageAmount=90})
+local direct={AttackerTable=hero,DamageAmount=75,SourceWeapon="WeaponTorch",DistanceToAttackerSquared=200}
+local a,b,c=CalculateDamageMultipliers(hero,{},nil,direct)
+assert(a==3 and b==nil and c==4)
+DamageEnemy({},direct)
 DamageHero(hero,{DamageAmount=3})
 DamageHero(hero,{DamageAmount=15,PureDamage=true})
 DamageHero(hero,{DamageAmount=40,HealthProtected=true})
@@ -97,7 +106,8 @@ local x,y,z = ManaDelta(80)
 assert(x==nil and y==80 and z==nil)
 sample("|none")
 local stats=frames[#frames]
-assert(stats:find("Hits/10") and stats:find("Crits/10") and stats:find("BlastHits/10"), stats)
+assert(stats:find("AttackBase/500") and stats:find("AttackClose/500"),stats)
+assert(stats:find("Hits/20") and stats:find("Crits/10") and stats:find("BlastHits/10"), stats)
 assert(stats:find("Wounds/10") and stats:find("Shave4/20") and stats:find("Shave1/10"),stats)
 assert(stats:find("Spent/300") and stats:find("Gained/500"),stats)
 CurrentRun=nil

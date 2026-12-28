@@ -45,6 +45,7 @@ pub fn parse(line: &str) -> Result<(crate::live::Prompt, Option<crate::combat::C
     let mut gold = None;
     let mut reroll = None;
     let mut combat = None;
+    let mut lives = None;
     for row in fields {
         if row.starts_with("c2,") {
             combat = crate::combat::Combat::parse(row);
@@ -52,6 +53,10 @@ pub fn parse(line: &str) -> Result<(crate::live::Prompt, Option<crate::combat::C
         }
         let values: Vec<_> = row.split(',').collect();
         match values.as_slice() {
+            ["lives", left, max] if lives.is_none() => {
+                lives = Some([left.parse()?, max.parse()?]);
+                continue;
+            }
             ["gold", n] if kind == Kind::Shop && gold.is_none() => {
                 gold = Some(n.parse()?);
                 continue;
@@ -126,6 +131,7 @@ pub fn parse(line: &str) -> Result<(crate::live::Prompt, Option<crate::combat::C
             decision: d,
             reroll,
             health_costs,
+            lives,
             ..Default::default()
         },
         combat,
@@ -136,7 +142,7 @@ fn response(line: &str) -> Result<String> {
     prompt.decision.selected()?;
     prompt.evaluate(
         crate::peers::overlay().as_ref(),
-        None,
+        prompt.lives,
         combat.as_ref(),
         None,
     );

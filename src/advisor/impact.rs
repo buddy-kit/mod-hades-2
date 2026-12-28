@@ -129,6 +129,10 @@ impl Model<'_> {
             _ => 0,
         };
         let protect = |points: i32, text: String| {
+            if self.risk == 0 && self.run.total() < 300. && self.run.taken.unwrap_or_default() == 0.
+            {
+                return None;
+            }
             let reason = if self.risk >= 60 {
                 "Low reserves. Prioritize protection."
             } else {
@@ -196,23 +200,53 @@ impl Model<'_> {
             if f <= 0. {
                 return None;
             }
-            let gain = f * bonus;
+            let sampled = event(&format!("{name}Samples")).is_some_and(|n| n >= 5.);
+            let close = id.starts_with("Aphrodite") && !held("AllCloseBoon");
+            let ratio = if close {
+                if !sampled {
+                    return affinity(name, f);
+                }
+                Some(event(&format!("{name}Close")).unwrap_or_default())
+                    .zip(event(&format!("{name}Ranged")))
+            } else if sampled {
+                event(&format!("{name}Base")).zip(event(name))
+            } else {
+                None
+            };
+            let (factor, caption, reason) = match ratio {
+                Some((base, total)) if total > 0. && base <= total => (
+                    base / total,
+                    "estimated total",
+                    if close {
+                        "Includes observed range and stacking."
+                    } else {
+                        "Includes observed stacking."
+                    },
+                ),
+                _ if close => return affinity(name, f),
+                _ => (1., "before stacking", "Direct hits only, before stacking."),
+            };
+            let gain = f * bonus * factor;
             impact(
                 15 + (gain * 360.).min(110.) as i32,
-                format!("~+{:.1}% before stacking", 100. * gain),
-                format!(
-                    "{name} is {} of {basis} damage. Direct hits only, before stacking.",
-                    pct(f)
-                ),
+                format!("~+{:.1}% {caption}", 100. * gain),
+                format!("{name} is {} of {basis} damage. {reason}", pct(f)),
             )
         };
         match id {
-            "ApolloWeaponBoon" | "HeraWeaponBoon" | "DemeterWeaponBoon" | "TorchMoveSpeedTrait"
+            "AphroditeWeaponBoon"
+            | "ApolloWeaponBoon"
+            | "HeraWeaponBoon"
+            | "DemeterWeaponBoon"
+            | "TorchMoveSpeedTrait"
                 if o.bonus_permille.is_some() =>
             {
                 direct("Attack", attack)
             }
-            "ApolloSpecialBoon" | "HeraSpecialBoon" | "DemeterSpecialBoon"
+            "AphroditeSpecialBoon"
+            | "ApolloSpecialBoon"
+            | "HeraSpecialBoon"
+            | "DemeterSpecialBoon"
                 if o.bonus_permille.is_some() =>
             {
                 direct("Special", special)

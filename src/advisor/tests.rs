@@ -315,3 +315,24 @@ fn measured_shave_and_proc_opportunities() {
     assert!(p.estimates[1].contains("4 HP"));
     assert!(p.best.unwrap().reason.contains("225 extra base"));
 }
+
+#[test]
+fn additive_stacks_and_proximity_use_matching_hit_samples() {
+    let c=crate::combat::Combat::parse("c2,WeaponDagger/20000,,,,20,80,40,0,Attack/20000/AttackBase/10000/AttackSamples/100/AttackRanged/20000/AttackClose/5000").unwrap();
+    let mut p = evaluate_combat(
+        Kind::Boon,
+        &[],
+        &["ApolloWeaponBoon", "AphroditeWeaponBoon"],
+        &c,
+    );
+    p.decision.options[0].bonus_permille = Some(400);
+    p.decision.options[1].bonus_permille = Some(800);
+    p.evaluate(None, None, Some(&c), None);
+    assert_eq!(
+        p.estimates,
+        ["~+20.0% estimated total", "~+20.0% estimated total"]
+    );
+    p.decision.held.push("AllCloseBoon".into());
+    p.evaluate(None, None, Some(&c), None);
+    assert_eq!(p.estimates[1], "~+40.0% estimated total");
+}

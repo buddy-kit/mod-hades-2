@@ -19,6 +19,8 @@ pub struct Prompt {
     pub decision: Decision,
     pub reroll: Option<(u32, u32)>,
     pub health_costs: Vec<Option<u32>>,
+    #[serde(skip)]
+    pub lives: Option<[u32; 2]>,
     pub build: String,
     pub best: Option<Advice>,
     pub hint: Option<String>,
@@ -40,6 +42,9 @@ impl Prompt {
             let impacts = crate::advisor::impact::assess(d, combat, recent, defiance);
             self.best = d.rank_with_impact(p, defiance, &impacts).ok().flatten();
             self.estimates = impacts.iter().map(|v| v.detail.clone()).collect();
+            if self.estimates.iter().all(String::is_empty) {
+                self.estimates.clear();
+            }
             self.hint = if self.best.is_none() && impacts.iter().all(|v| v.points == 0) {
                 self.reroll
                     .and_then(|(rolls, cost)| d.reroll(p, rolls, cost))

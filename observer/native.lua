@@ -12,6 +12,41 @@ end
 
 -- Session totals stay outside game tables and reset when CurrentRun changes.
 local observed, events, enemyHook, heroHook, manaHook
+-- Match the additive stack to the exact hit. Nested procs can replace the last
+-- calculation, so unmatched samples are ignored.
+local calcHook, calculated, stack
+local function remember(hit, ...)
+    calculated, stack = hit, damageMultipliers
+    return ...
+end
+local function collectBase(hit, source)
+    if hit ~= calculated or hit.EffectName or hit.PureDamage or hit.IgnoreFutureModifiers
+        or type(stack) ~= "number" or stack < 1 or stack > 100 or not WeaponSets then return end
+    calculated = nil
+    if source == "ProjectileTorchGhostExplosion" or source == "ProjectileTorchGhostLargeExplosion" then return end
+    local function record(slot, weapons)
+        for _, name in ipairs(weapons or {}) do
+            if name == hit.SourceWeapon then
+                local amount = hit.DamageAmount
+                local base = amount / stack
+                local range = hit.DistanceToAttackerSquared
+                events[slot] = (events[slot] or 0) + amount
+                events[slot.."Base"] = (events[slot.."Base"] or 0) + base
+                events[slot.."Samples"] = (events[slot.."Samples"] or 0) + 1
+                if type(range) == "number" and range >= 0 then
+                    events[slot.."Ranged"] = (events[slot.."Ranged"] or 0) + amount
+                    if range <= 430 * 430 then
+                        events[slot.."Close"] = (events[slot.."Close"] or 0) + base
+                    end
+                end
+                return true
+            end
+        end
+    end
+    if not record("Attack", WeaponSets.HeroPrimaryWeapons) then
+        record("Special", WeaponSets.HeroSecondaryWeapons)
+    end
+end
 local function enemy(_, hit)
     if not events or observed ~= CurrentRun or hit.AttackerTable ~= observed.Hero
         or not hit.DamageAmount or hit.DamageAmount <= 0 then return end
@@ -22,6 +57,8 @@ local function enemy(_, hit)
     if source == "MassiveSlamBlast" or source == "MassiveSlamBlastCast"
         or source == "HephSprintBlast" or source == "HephLeapBlast" then
         events.BlastHits = events.BlastHits + 1
+    else
+        collectBase(hit, source)
     end
 end
 local function incoming(victim, hit)
@@ -52,7 +89,15 @@ local function afterMana(run, before, ...)
 end
 local function start(run)
     if observed == run then return end
-    observed, events = run, {}
+    observed, events, calculated = run, {}, nil
+    if not calcHook and type(CalculateDamageMultipliers) == "function" then
+        local base = CalculateDamageMultipliers
+        calcHook = function(...)
+            local _, _, _, hit = ...
+            return remember(hit, base(...))
+        end
+        CalculateDamageMultipliers = calcHook
+    end
     if type(DamageEnemy) == "function" then
         if not enemyHook then
             enemyHook = track(DamageEnemy, enemy)
@@ -111,7 +156,8 @@ end
 -- Read the processed multiplier, including rarity and starting levels.
 local function power(data)
     local mods = data.AddOutgoingDamageModifiers
-    local value = type(mods) == "table" and mods.ValidWeaponMultiplier
+    local value = type(mods) == "table" and (mods.ValidWeaponMultiplier or
+        (mods.ProximityThreshold == 430 and mods.ProximityMultiplier))
     if type(value) == "number" and value > 1 and value <= 10 then
         return tostring(math.floor((value-1)*1000+0.5))
     end
@@ -207,7 +253,7 @@ local function snapshot()
     if CurrentHubRoom or not hero or not room or not run.RunDepthCache or hero.IsDead or run.Cleared
         or (HubRoomData and HubRoomData[room.Name])
         or not GameState or not MapState or room.RoomSetName == "Hub" then
-        observed, events, menuScreen, menuLoot = nil, nil, nil, nil
+        observed, events, menuScreen, menuLoot, calculated = nil, nil, nil, nil, nil
         return "idle"
     end
     start(run)

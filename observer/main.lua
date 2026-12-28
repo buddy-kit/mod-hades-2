@@ -54,7 +54,8 @@ end
 -- Read the processed multiplier, including rarity and starting levels.
 local function power(data)
     local mods = data.AddOutgoingDamageModifiers
-    local value = type(mods) == "table" and mods.ValidWeaponMultiplier
+    local value = type(mods) == "table" and (mods.ValidWeaponMultiplier or
+        (mods.ProximityThreshold == 430 and mods.ProximityMultiplier))
     if type(value) == "number" and value > 1 and value <= 10 then
         return tostring(math.floor((value-1)*1000+0.5))
     end
@@ -72,6 +73,11 @@ local function snapshot(kind, rows, info)
     local hp = math.floor(hero.Health or 0) .. "/" .. math.floor(hero.MaxHealth or 0)
     local ok, stats = pcall(combat, game.CurrentRun)
     if ok and stats then table.insert(rows, 1, stats) end
+    if type(hero.LastStands) == "table" and type(hero.MaxLastStands) == "number" then
+        local left = 0
+        for _ in pairs(hero.LastStands) do left = left + 1 end
+        table.insert(rows, 1, "lives," .. left .. "," .. math.floor(hero.MaxLastStands))
+    end
     if info then table.insert(rows, 1, info) end
     return table.concat({kind, hp, table.concat(held, ","), table.concat(rows, "|")}, "|")
 end
