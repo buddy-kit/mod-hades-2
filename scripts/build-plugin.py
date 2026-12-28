@@ -53,6 +53,8 @@ def main():
     executable = meta["entrypoints"][target]
     dest = args.stage.resolve()
     dest.mkdir(parents=True, exist_ok=True)
+    if any(dest.iterdir()):
+        raise SystemExit("Use an empty stage directory to avoid shipping stale files")
     output = ROOT / os.environ.get("CARGO_TARGET_DIR", "target")
     subprocess.run(["cargo", "build", "--locked", "--release", "--target", target],
                    check=True, cwd=ROOT)

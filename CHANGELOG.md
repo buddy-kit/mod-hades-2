@@ -4,8 +4,10 @@
 
 ### Changed
 
+- Desktop — The Mac plugin runs as a single native executable and reads Hades II checkpoints directly.
+
 - Desktop + In-game — Use Caesar Dressing for headings and prefer a locally installed P22 Underground SC Heavy for body text and overlay advice. Both platforms work without the optional font.
-- Desktop — Browse General, Connections and Hades II separately in Settings. Use triggers to switch sections and the D-pad to move or adjust values. Each section remembers the selected row. Find Start overlay on Mac and Copy launch command on SteamOS under Hades II.
+- Desktop — Browse General, Connections and Hades II separately in Settings. Use triggers to switch sections and the D-pad to move or adjust values. Each section remembers the selected row. Find Copy launch command on SteamOS under Hades II.
 
 ### Added
 
@@ -28,7 +30,6 @@
 - CLI — Inspect, export or follow the newest profile without changing the game or its saves.
 - Desktop + CLI — Compare doors, boons, Hammers, Poms and shop choices across 24 Aspect plans. Review recorded offers without using future picks.
 - Desktop — Browse an interactive build planner, compare two rewards and search the Chronicle by weapon or Aspect. Includes native Buddy window, picker theme and original lunar artwork.
-- In-game — Try optional English boon and Hammer hints on macOS 14+ using local Vision recognition. Screen capture stays off until you start it.
 - In-game — Test an optional SteamOS observer for ordinary visible exits and choice screens with an existing Hell2Modding profile. The native checkpoint reader remains independent.
 
 ### Fixed
