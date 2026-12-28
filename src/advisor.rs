@@ -41,6 +41,31 @@ pub fn has(held: &[String], id: &str) -> bool {
 pub fn satisfied(held: &[String], ids: &[&str]) -> bool {
     ids.iter().any(|k| has(held, k))
 }
+/// Prefer the checkpoint's god when an unfinished goal has a matching alternative.
+pub fn targets<'a>(n: &crate::model::Night, p: &Plan<'a>) -> Vec<&'a str> {
+    let mut goals = Vec::new();
+    for goal in p.goals {
+        if satisfied(&n.traits, goal.1) {
+            continue;
+        }
+        let available = || {
+            goal.1.iter().copied().filter(|id| {
+                goal_slot(id)
+                    .is_none_or(|slot| !n.traits.iter().any(|k| goal_slot(k) == Some(slot)))
+            })
+        };
+        let matches = |id: &&str| n.reward.as_deref().is_some_and(|g| god(id) == Some(g));
+        if let Some(id) = available().find(matches).or_else(|| available().next()) {
+            goals.push(id);
+        }
+    }
+    if let Some(g) = n.reward.as_deref() {
+        goals.sort_by_key(|id| god(id) != Some(g));
+    }
+    goals.truncate(2);
+    goals
+}
+
 pub fn apply(held: &mut Vec<String>, offer: &Offer) {
     if let Some(old) = &offer.replaces {
         held.retain(|k| k != old)

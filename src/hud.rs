@@ -1,7 +1,6 @@
 //! Passive checkpoint targets in a click-through X11 / Gamescope window.
 use crate::{
-    advisor::satisfied,
-    builds, collector,
+    advisor, builds, collector,
     model::Night,
     plans::{PLANS, label},
 };
@@ -22,13 +21,7 @@ fn targets(n: &Night) -> Option<[String; 3]> {
     let plan = PLANS.iter().find(|p| p.aspect == n.aspect)?;
     let picked = crate::peers::overlay();
     builds::run(plan, picked.as_ref(), |p| {
-        let goals: Vec<_> = p
-            .goals
-            .iter()
-            .filter(|g| !satisfied(&n.traits, g.1))
-            .take(2)
-            .map(|g| label(g.1[0]))
-            .collect();
+        let goals: Vec<_> = advisor::targets(n, p).into_iter().map(label).collect();
         if goals.is_empty() {
             return None;
         }

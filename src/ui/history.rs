@@ -35,6 +35,12 @@ impl App {
             .font(heading(19.))
             .color(MINT),
         );
+        if let Some(g) = &n.reward {
+            ui.label(format!("Room reward  ·  {g}"));
+        }
+        if let Some(pool) = &n.next_pool {
+            ui.label(format!("Next reward pool  ·  {pool}"));
+        }
         ui.horizontal_wrapped(|ui| {
             for detail in [
                 n.outcome.to_owned(),

@@ -1,6 +1,6 @@
 //! Passive native Space overlay. Geometry comes from the window server.
 use crate::{
-    advisor::{Decision, apply, satisfied},
+    advisor::{self, Decision, apply},
     builds,
     collector::Watch,
     icons,
@@ -310,22 +310,32 @@ fn goals(ui: &mut Ui, n: &Night, build: Option<&builds::Build>) {
     };
     builds::run(plan, build, |p| {
         ui.label(RichText::new(p.name).font(heading(19.)).color(MINT));
-        let mut pending = p
-            .goals
-            .iter()
-            .filter(|g| !satisfied(&n.traits, g.1))
-            .take(2)
-            .peekable();
-        if pending.peek().is_none() {
-            ui.label("Build targets collected");
+        if let Some(g) = &n.reward {
+            ui.label(format!("Room reward  ·  {g}"));
+        } else if let Some(pool) = &n.next_pool {
+            ui.label(format!("Next pool  ·  {pool}"));
         }
-        for (i, g) in pending.enumerate() {
-            row(
-                ui,
-                g.1[0],
-                if i == 0 { "Next target" } else { "Then" },
-                i == 0,
-            );
+        let pending = advisor::targets(n, p);
+        if pending.is_empty() {
+            ui.label("No open build targets");
+        }
+        for (i, id) in pending.iter().enumerate() {
+            let detail = if n
+                .reward
+                .as_deref()
+                .is_some_and(|g| crate::plans::god(id) == Some(g))
+            {
+                "If offered"
+            } else if i == 0 {
+                "Next target"
+            } else {
+                "Then"
+            };
+            row(ui, id, detail, i == 0);
+        }
+        if let Some(pick) = n.screens.last().and_then(Screen::pick) {
+            line(ui);
+            row(ui, &pick.id, "Last recorded pick", false);
         }
     })
 }

@@ -135,3 +135,21 @@ fn shop_only_ranks_affordable_visible_rewards() {
     d.gold = Some(25);
     assert_eq!(pick(&d), None);
 }
+
+#[test]
+fn targets_respect_equipped_slots_and_room_god() {
+    let p = crate::plans::PLANS
+        .iter()
+        .find(|p| p.key == "moros")
+        .unwrap();
+    let mut n = crate::model::Night {
+        traits: vec!["HephaestusSpecialBoon".into()],
+        ..Default::default()
+    };
+    assert_eq!(super::targets(&n, p), ["ApolloWeaponBoon", "HeraManaBoon"]);
+    n.reward = Some("Demeter".into());
+    assert_eq!(
+        super::targets(&n, p),
+        ["DemeterManaBoon", "DemeterCastBoon"]
+    );
+}
