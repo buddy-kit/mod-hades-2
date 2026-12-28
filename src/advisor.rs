@@ -43,6 +43,15 @@ pub fn satisfied(held: &[String], ids: &[&str]) -> bool {
 }
 /// Prefer the checkpoint's god when an unfinished goal has a matching alternative.
 pub fn targets<'a>(n: &crate::model::Night, p: &Plan<'a>) -> Vec<&'a str> {
+    if n.reward.as_deref() == Some("Daedalus Hammer") {
+        return p
+            .hammers
+            .iter()
+            .copied()
+            .filter(|id| !has(&n.traits, id))
+            .take(3)
+            .collect();
+    }
     let mut goals = Vec::new();
     for goal in p.goals {
         if satisfied(&n.traits, goal.1) {

@@ -147,6 +147,10 @@ fn targets_respect_equipped_slots_and_room_god() {
         ..Default::default()
     };
     assert_eq!(super::targets(&n, p), ["ApolloWeaponBoon", "HeraManaBoon"]);
+    n.reward = Some("Daedalus Hammer".into());
+    assert_eq!(super::targets(&n, p), p.hammers);
+    n.traits.push(p.hammers[0].into());
+    assert_eq!(super::targets(&n, p), p.hammers[1..]);
     n.reward = Some("Demeter".into());
     assert_eq!(
         super::targets(&n, p),

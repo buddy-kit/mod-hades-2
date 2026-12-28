@@ -290,7 +290,13 @@ fn goals(ui: &mut Ui, n: &Night, build: Option<&builds::Build>) {
             ui.label("No open build targets");
         }
         for (i, id) in pending.iter().enumerate() {
-            let detail = if n
+            let detail = if n.reward.as_deref() == Some("Daedalus Hammer") {
+                [
+                    "First priority if offered",
+                    "Second priority if offered",
+                    "Third priority if offered",
+                ][i]
+            } else if n
                 .reward
                 .as_deref()
                 .is_some_and(|g| crate::plans::god(id) == Some(g))

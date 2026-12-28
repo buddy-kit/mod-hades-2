@@ -1,18 +1,18 @@
 # Hades II for Buddy
 
-Unofficial test plugin for **Buddy 0.2.0**. Plan a build and review local nights on macOS and SteamOS. All scoring and checkpoint decoding run locally in Rust. No account, external game SDK or game modification is required.
+Unofficial test plugin for **Buddy** with the shared networking service. Plan a build and review local nights on macOS and SteamOS. All scoring and checkpoint decoding run locally in Rust. No account, external game SDK or game modification is required.
 
 ## Try it
 
-With Buddy 0.2.0 installed, unpack the matching local test archive and run `sh install-test.sh` inside it. Launch Buddy and open **Games → Hades II**. Its optional **Auto-start** checkbox opens the viewer when Buddy detects the game. It does not configure a Steam launch wrapper. If Buddy was already open, restart it first. To remove the preview, quit Buddy and move only the hades2 plugin directory out of its plugins folder. This leaves your game and saves in place.
+With a compatible Buddy desktop build installed, unpack the matching local test archive and run `sh install-test.sh` inside it. Launch Buddy and open **Games → Hades II**. Its optional **Auto-start** checkbox opens the viewer when Buddy detects the game. It does not configure a Steam launch wrapper. If Buddy was already open, restart it first. To remove the preview, quit Buddy and move only the hades2 plugin directory out of its plugins folder. This leaves your game and saves in place.
 
 - **Builds** — Choose one of 24 Aspect plans on the left. Click boons to mark them as held. Try **Glorious Disaster**, select **Prominence Flare** and compare Zeus with a Pom. Now select Heaven Strike. With the two prerequisite groups filled, a Duo becomes possible. Changing plans resets the preview.
 - **Chronicle** — Browse the newest local profile. Select a night and a saved choice to compare the actual pick with advice for a matching Aspect. Use **Plan from night** to load that build into the planner. Compare potential Pom targets or set gold and prices in Shop. Older nights often retain summaries only. Records may show internal names for uncommon traits.
-- **Settings** — General has Buddy scale, prereleases, game management and a controller guide. Connections has device grants, pairing and remote build controls. Hades II shows the current checkpoint, icons and save locations. SteamOS also has launch options for the HUD.
+- **Settings** — General has Buddy scale, prereleases, game management and a controller guide. Connections has device grants, pairing and remote build controls. Hades II shows the current checkpoint, icons and save locations. Copy the Steam launch command here on either platform.
 
 Use the bumpers to reach Settings and triggers to cycle sections. D-pad up/down moves between rows, left/right adjusts a value, confirm activates the selected row and back returns to Builds. Each section remembers its row while the plugin is open. Focus the pairing code field and use the controller keyboard to type. With a physical keyboard use Page Up/Page Down, arrows and Enter.
 
-On native macOS the plugin is a checkpoint reader, recorder, planner and paired viewer. Checkpoints refresh while the plugin is open. They do not prove which menu or exits are currently visible. The planner supports manual door comparisons. The [optional SteamOS observer](observer/README.md) can supply visible choices to the same engine for experimental in-game hints. No game inputs are sent.
+On native macOS the Bridge records checkpoints while the desktop plugin provides planning and playback. Checkpoints refresh while the plugin is open. They do not prove which menu or exits are currently visible. The planner supports manual door comparisons. The [optional SteamOS observer](observer/README.md) can supply visible choices to the same engine for experimental in-game hints. No game inputs are sent.
 
 ## Make your own path
 
@@ -26,11 +26,21 @@ The controller readers follow [Ravenswatch](https://github.com/buddy-kit/mod-rav
 
 Use **All Devices** in the header to choose the local profile or a trusted Buddy device. Picking a device opens Chronicle and leaves sharing permissions unchanged. The selector lists devices even before the first recording arrives. A device marked **Hades II off** needs separate permission for this game. `--peers list` shows the same names and local grants. These labels describe permissions, not online presence.
 
-On both devices open **Manage devices…** or **Settings → Connections**. For a trusted Buddy device choose **Share & follow Hades II** on each side. Otherwise create a code on one, enter it on the other and approve the matching device ID. This shares local Hades II recordings only. Disconnecting stops future access and retains previously received segments. Buddy 0.2.0 allows one active game sync worker per identity. Close a running Ravenswatch viewer or recorder before expecting Hades II sync.
+On both devices open **Manage devices…** or **Settings → Connections**. For a trusted Buddy device choose **Share & follow Hades II** on each side. Otherwise create a code on one, enter it on the other and approve the matching device ID. This shares local Hades II recordings only. Disconnecting stops future access and retains previously received segments. Buddy hosts a separate adapter for each installed game. The shared identity can have one active sync worker at a time. Check local Hades II adapter readiness with `--peers health` and verify a recording arrives separately.
 
-Open the plugin on the gaming device or use the installed executable as a launch wrapper, `"/absolute/path/to/hades2-buddy" --play -- %command%`. Keep existing launch options intact. The optional observer bridge also records. Use only one launcher. Pick the gaming device in the viewer’s header. Chronicle opens its newest live segment or the most recent replay. Choose a specific segment to stay on it, or **Latest recording** to follow new segments. Follow latest tracks newly saved checkpoints. Earlier and Later review the recording. Live means an open segment, not a guaranteed connection. Closing the recorder archives a segment. A restarted game may have several segments. Save updates, including Steam Cloud changes, are observations, not frame-by-frame gameplay. Files in the game data directory remain local.
+For recording, configure the Bridge on the gaming device. The direct wrapper syntax is `"/absolute/path/to/hades2-buddy" --play -- %command%`. Keep existing launch options intact. The optional observer bridge also records. Use only one launcher. Pick the gaming device in the viewer’s header. Chronicle opens its newest live segment or the most recent replay. Choose a specific segment to stay on it, or **Latest recording** to follow new segments. Follow latest tracks newly saved checkpoints. Earlier and Later review the recording. Live means an open segment, not a guaranteed connection. Closing the recorder archives a segment. A restarted game may have several segments. Save updates, including Steam Cloud changes, are observations, not frame-by-frame gameplay. Files in the game data directory remain local.
 
 For headless setups use `--peers id`, `--peers share ID` on the source, `--peers follow ID` on the receiver, or `--peers forget ID` to revoke this game only. Verify each device ID independently. `--watch` also records and serves. A different game may own the shared worker until it exits.
+
+### Steam launch options
+
+In **Settings → Hades II** choose **Copy launch command** and paste it into the Steam launch options for Hades II. Keep any existing game arguments. Remove the wrapper before uninstalling the plugin. With Buddy in Applications on macOS, the version-independent command is
+
+```sh
+"/Applications/Buddy.app/Contents/MacOS/buddy" --bridge --game hades2 -- %command%
+```
+
+The Mac panel follows the focused game window and passes clicks through. Build goals use the equipped Aspect, held traits and saved room reward. Hammer priorities and other targets are conditional. New recorded choices appear briefly after a save, with the most recent pick retained below the goals. The next reward pool and saved exits can be incomplete. Pending offers and exact door comparisons require a live source. Use `--hud-preview` on the Mac plugin executable for an eight-second review of the most recent active-night choice or a labeled example.
 
 ### SteamOS display
 
@@ -42,7 +52,7 @@ On a confirmed connection, the receiving device can enable **Allow overlay chang
 
 ## Development
 
-Check out [Buddy v0.2.0](https://github.com/buddy-kit/buddy/releases/tag/v0.2.0) in a sibling folder named `Buddy`. Use stable Rust and Python 3 for packaging.
+Check out [Buddy d4273f6](https://github.com/buddy-kit/buddy/commit/d4273f6ffe4551cf63d1d1ea1082d6a721785525) in a sibling folder named `Buddy`. Use stable Rust and Python 3 for packaging.
 
 ```sh
 cargo test --locked
