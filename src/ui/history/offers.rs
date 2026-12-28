@@ -132,18 +132,14 @@ impl Review {
                 ui.spacing_mut().item_spacing = vec2(7., 4.);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(&self.title).font(heading(19.)).color(GOLD));
-                    let source = if self.recorded {
-                        "Recorded advice"
-                    } else {
-                        "Build preview"
+                    let source = match (self.recorded, p.best.is_some() || p.hint.is_some()) {
+                        (true, true) => "Recorded advice",
+                        (true, false) => "Recorded offer",
+                        (false, _) if p.build.is_empty() => "Saved offer",
+                        _ => "Build preview",
                     };
                     let caption = if p.build.is_empty() {
-                        if self.recorded {
-                            "Recorded offer"
-                        } else {
-                            "Saved offer"
-                        }
-                        .to_owned()
+                        source.to_owned()
                     } else {
                         format!("{source} · {}", p.build)
                     };

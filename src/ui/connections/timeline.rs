@@ -42,6 +42,7 @@ fn event(n: &Night, prev: Option<&Night>) -> (String, Color32) {
             return (format!("Picked · {}", label(&l.last_pick)), MINT);
         }
         if n.screens.len() > old.screens.len()
+            && before.is_none_or(|l| n.screens.len() > l.picks as usize)
             && let Some(pick) = n.screens.last().and_then(Screen::pick)
         {
             return (format!("Picked · {}", label(&pick.id)), MINT);
@@ -126,6 +127,7 @@ pub(super) fn default_screen(n: &Night) -> usize {
 fn same_offer(a: &Night, b: &Night) -> bool {
     a.number == b.number
         && a.depth == b.depth
+        && a.live.as_ref().and_then(|l| l.rolls) == b.live.as_ref().and_then(|l| l.rolls)
         && prompt(a).zip(prompt(b)).is_some_and(|(x, y)| {
             x.decision.kind == y.decision.kind
                 && x.decision.options == y.decision.options
@@ -138,11 +140,16 @@ impl Connections {
     // Menus can be re-emitted while the game is paused, including on the pick event.
     fn offer_start(&self, i: usize) -> bool {
         let n = &self.frames[i];
-        prompt(n).is_some()
-            && (i == 0
-                || !same_offer(&self.frames[i - 1], n)
-                || self.frames[i - 1].live.as_ref().and_then(|l| l.rolls)
-                    != n.live.as_ref().and_then(|l| l.rolls))
+        if prompt(n).is_none() {
+            return false;
+        }
+        // A save checkpoint can land between two samples of the same open menu.
+        let previous = self.frames[..i]
+            .iter()
+            .rev()
+            .take_while(|r| r.number == n.number && r.depth == n.depth)
+            .find(|r| r.live.is_some());
+        previous.is_none_or(|prev| !same_offer(prev, n))
     }
     pub fn step_offer(&mut self, by: isize, screen: &mut usize) {
         let at = self.index();
@@ -177,7 +184,7 @@ impl Connections {
             }
             let n = self.frames.get(i)?;
             let previous = &self.frames[i - 1];
-            if prompt(n).is_none() || self.offer_start(i) {
+            if !same_offer(previous, n) {
                 continue;
             }
             let live = n.live.as_ref()?;
@@ -352,6 +359,7 @@ impl Connections {
         };
         ScrollArea::vertical()
             .id_salt(("events", offers))
+            .animated(false)
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.;
@@ -793,6 +801,20 @@ fn offer_navigation_groups_picks_and_preserves_rerolls() {
     assert_eq!(c.pick_badge(), None);
     c.step_event(1, &mut screen);
     assert_eq!(c.pick_badge(), Some(1));
+    let checkpoint = Night {
+        depth: Some(2),
+        screens: vec![Screen {
+            giver: "ZeusUpgrade".into(),
+            room: Some(2),
+            options: vec![crate::model::Offer {
+                id: "ZeusWeaponBoon".into(),
+                chosen: Some(true),
+                ..Default::default()
+            }],
+        }],
+        ..Default::default()
+    };
+    assert_eq!(event(&checkpoint, Some(&c.frames[4])).0, "Checkpoint");
     c.follow(&mut screen);
     c.step_offer(-1, &mut screen);
     assert_eq!(c.index(), 3);

@@ -27,22 +27,26 @@ pub(super) fn run_heading(ui: &mut Ui, n: &Night) {
         ui.allocate_exact_size(Vec2::splat(if compact { 36. } else { 46. }), Sense::hover());
     icon(ui, &n.aspect, r, GOLD);
     let width = (ui.available_width() - 52.).clamp(110., 420.);
-    ui.allocate_ui_with_layout(vec2(width, 0.), Layout::top_down(Align::Min), |ui| {
-        ui.spacing_mut().item_spacing.y = 0.;
-        let name = format!("{}  ·  Night {}", plans::aspect(&n.aspect), n.number);
-        ui.add(
-            Label::new(
-                RichText::new(&name)
-                    .font(heading(if compact { 21. } else { 27. }))
-                    .color(GOLD),
+    ui.allocate_ui_with_layout(
+        vec2(width, if compact { 40. } else { 50. }),
+        Layout::top_down(Align::Min),
+        |ui| {
+            ui.spacing_mut().item_spacing.y = 0.;
+            let name = format!("{}  ·  Night {}", plans::aspect(&n.aspect), n.number);
+            ui.add(
+                Label::new(
+                    RichText::new(&name)
+                        .font(heading(if compact { 21. } else { 27. }))
+                        .color(GOLD),
+                )
+                .truncate(),
             )
-            .truncate(),
-        )
-        .on_hover_text(name);
-        let sub = format!("{}   /   {}", plans::weapon(&n.weapon), n.route);
-        ui.add(Label::new(RichText::new(&sub).size(15.).color(MINT)).truncate())
-            .on_hover_text(sub);
-    });
+            .on_hover_text(name);
+            let sub = format!("{}   /   {}", plans::weapon(&n.weapon), n.route);
+            ui.add(Label::new(RichText::new(&sub).size(15.).color(MINT)).truncate())
+                .on_hover_text(sub);
+        },
+    );
 }
 
 impl App {
