@@ -184,7 +184,13 @@ impl Connections {
             }
             let n = self.frames.get(i)?;
             let previous = &self.frames[i - 1];
-            if !same_offer(previous, n) {
+            if !same_offer(previous, n)
+                && !(i > at
+                    && previous.number == n.number
+                    && previous.depth == n.depth
+                    && prompt(n).is_none()
+                    && n.live.is_some())
+            {
                 continue;
             }
             let live = n.live.as_ref()?;
@@ -207,6 +213,7 @@ impl Connections {
             return None;
         }
         let depth = screen.room?;
+        let night = self.frames.get(self.index())?.number;
         let menu = self
             .frames
             .get(..=self.index())?
@@ -215,7 +222,8 @@ impl Connections {
             .find_map(|frame| {
                 let live = frame.live.as_ref()?;
                 let p = live.prompt.as_ref()?;
-                (frame.depth == Some(depth)
+                (frame.number == night
+                    && frame.depth == Some(depth)
                     && live.picks as usize == index
                     && p.decision.kind == crate::replay::kind(&screen.giver))
                 .then_some(p)
@@ -224,7 +232,9 @@ impl Connections {
         (rows.len() == screen.options.len()
             && rows.iter().zip(&screen.options).all(|(a, b)| {
                 a.id == b.id
-                    && a.rarity == b.rarity
+                    // Saves may promote even unselected rows. Preserve the observed rarity.
+                    && (a.rarity == b.rarity || screen.pick().is_some()
+                        && rows.iter().filter(|o|o.id==a.id).count()==1)
                     && a.replaces == b.replaces
                     && a.blocked == b.blocked
             }))
@@ -245,8 +255,8 @@ impl Connections {
             .last()?;
         let dealt = end.total() - start.total();
         let taken = end
-            .taken
-            .zip(start.taken)
+            .damage()
+            .zip(start.damage())
             .map(|(e, s)| e - s)
             .filter(|n| *n >= 0.);
         (dealt > 0. || taken.is_some_and(|n| n > 0.)).then_some((dealt.max(0.), taken))
@@ -754,6 +764,12 @@ fn recorded_menu_requires_prior_matching_rows() {
     c.cursor = None;
     assert_eq!(c.prior_menu(0, &screen), Some(&p));
     assert!(c.prior_menu(1, &screen).is_none());
+    screen.options[1].chosen = Some(false);
+    screen.options[0].rarity = "Heroic".into();
+    assert_eq!(c.prior_menu(0, &screen), Some(&p));
+    screen.options[0].blocked = true;
+    assert!(c.prior_menu(0, &screen).is_none());
+    screen.options[0].blocked = false;
     screen.options.reverse();
     assert!(c.prior_menu(0, &screen).is_none());
 }

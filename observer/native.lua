@@ -11,7 +11,7 @@ local function number(n)
 end
 
 -- Session totals stay outside game tables and reset when CurrentRun changes.
-local observed, events, enemyHook, heroHook, manaHook
+local observed, events, enemyHook, heroHook, manaHook, healHook
 -- Match the additive stack to the exact hit. Nested procs can replace the last
 -- calculation, so unmatched samples are ignored.
 local calcHook, calculated, stack
@@ -62,12 +62,15 @@ local function enemy(_, hit)
     end
 end
 local function incoming(victim, hit)
-    if not events or observed ~= CurrentRun or victim ~= observed.Hero or hit.PureDamage
+    if not events or observed ~= CurrentRun or victim ~= observed.Hero then return end
+    local overkill = math.max(0, hit.OverkillAmount or 0)
+    events.Overkill = events.Overkill + overkill
+    if hit.PureDamage
         or hit.HealthProtected or not hit.DamageAmount or hit.DamageAmount <= 0 then return end
     events.Wounds = events.Wounds + 1
     for i = 1, 4 do
         local key = "Shave" .. i
-        events[key] = (events[key] or 0) + math.min(i, math.max(0, hit.DamageAmount - 1))
+        events[key] = (events[key] or 0) + math.max(0, math.min(i, hit.DamageAmount - 1) - overkill)
     end
 end
 local function track(fn, observe)
@@ -87,6 +90,30 @@ local function afterMana(run, before, ...)
     pcall(magick, run, before)
     return ...
 end
+-- Measure applied deltas after the callback, preserving nil and multiple results.
+local function measured(fn, healing)
+    local function record(session, unit, hp, armor)
+        if events == session and hp and unit.Health then
+            if healing then
+                session.Healed = session.Healed + math.max(0, unit.Health - hp)
+            else
+                session.EnemyHP = session.EnemyHP + math.max(0, hp - unit.Health)
+                session.ArmorDamage = session.ArmorDamage + math.max(0, armor - (unit.HealthBuffer or 0))
+            end
+        end
+    end
+    local function finish(session, unit, hp, armor, ...)
+        pcall(record, session, unit, hp, armor)
+        return ...
+    end
+    return function(unit, hit, ...)
+        if events and observed == CurrentRun and type(unit) == "table" and type(hit) == "table"
+            and ((healing and unit == observed.Hero) or (not healing and hit.AttackerTable == observed.Hero)) then
+            return finish(events, unit, unit.Health, unit.HealthBuffer or 0, fn(unit, hit, ...))
+        end
+        return fn(unit, hit, ...)
+    end
+end
 local function start(run)
     if observed == run then return end
     observed, events, calculated = run, {}, nil
@@ -100,9 +127,10 @@ local function start(run)
     end
     if type(DamageEnemy) == "function" then
         if not enemyHook then
-            enemyHook = track(DamageEnemy, enemy)
+            enemyHook = track(measured(DamageEnemy, false), enemy)
             DamageEnemy = enemyHook
         end
+        events.EnemyHP, events.ArmorDamage = 0, 0
         events.Hits, events.Crits, events.Doubles, events.BlastHits = 0, 0, 0, 0
     end
     if type(DamageHero) == "function" then
@@ -110,7 +138,14 @@ local function start(run)
             heroHook = track(DamageHero, incoming)
             DamageHero = heroHook
         end
-        events.Wounds = 0
+        events.Wounds, events.Overkill = 0, 0
+    end
+    if type(Heal) == "function" then
+        if not healHook then
+            healHook = measured(Heal, true)
+            Heal = healHook
+        end
+        events.Healed = 0
     end
     if type(ManaDelta) == "function" then
         if not manaHook then
@@ -150,6 +185,10 @@ local function combat(run)
         encode(run.DamageTakenFromRecord), encode(run.WeaponsFiredRecord),
         stat(run.TotalDamageTaken, 10), stat(h.MaxMana), stat(h.Mana), stat(h.HealthBuffer)}, ",")
     if events and next(events) then row = row .. "," .. encode(events) end
+    local ok, available = pcall(GetHeroMaxAvailableMana)
+    if ok and type(available) == "number" and h.MaxMana and available >= 0 and available <= h.MaxMana then
+        row = row .. (events and next(events) and "," or ",,") .. stat(available)
+    end
     if #row <= 8192 then return row end
 end
 

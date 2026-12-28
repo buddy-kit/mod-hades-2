@@ -76,7 +76,13 @@ sample("|none")
 CurrentRun=nil
 sample("|idle")
 local function passthrough(...) return ... end
-DamageEnemy, DamageHero = passthrough, passthrough
+DamageHero = passthrough
+DamageEnemy = function(unit, hit)
+    if unit.Health then unit.Health, unit.HealthBuffer = 20,0 end
+    return unit,hit
+end
+Heal = function(unit, args) unit.Health = math.min(unit.MaxHealth,unit.Health+args.amount); return nil,42,nil end
+GetHeroMaxAvailableMana = function() return 75 end
 WeaponSets={HeroPrimaryWeapons={"WeaponTorch"}}
 CalculateDamageMultipliers=function(...)
     damageMultipliers=1.5
@@ -109,6 +115,14 @@ local stats=frames[#frames]
 assert(stats:find("AttackBase/500") and stats:find("AttackClose/500"),stats)
 assert(stats:find("Hits/20") and stats:find("Crits/10") and stats:find("BlastHits/10"), stats)
 assert(stats:find("Wounds/10") and stats:find("Shave4/20") and stats:find("Shave1/10"),stats)
+assert(stats:find(",75|none",1,true))
+DamageHero(hero,{DamageAmount=999,OverkillAmount=938})
+DamageEnemy({Health=40,HealthBuffer=10},{AttackerTable=hero,DamageAmount=30})
+assert(select("#",Heal(hero,{amount=80}))==3)
+sample("|none")
+local after=frames[#frames]
+assert(after:find("Overkill/9380") and after:find("Healed/500") and after:find("Shave4/20"))
+assert(after:find("ArmorDamage/100") and after:find("EnemyHP/200"))
 assert(stats:find("Spent/300") and stats:find("Gained/500"),stats)
 CurrentRun=nil
 sample("|idle")
