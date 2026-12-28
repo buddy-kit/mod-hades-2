@@ -105,7 +105,7 @@ local function menu(screen, loot)
         rows[#rows + 1] = table.concat({name, id(data.Rarity or option.Rarity),
             id(data.TraitToReplace or option.TraitToReplace), (option.Blocked or blocked[i]) and "1" or "0"}, ",") .. (bonus ~= "" and "," .. bonus or "") .. extra
     end
-    if #rows < 2 or #rows > 8 then return end
+    if #rows < 1 or #rows > 8 then return end
     local btn = screen.Components.RerollButton
     local rolls = game.CurrentRun.NumRerolls
     if kind == "boon" and btn and btn.OnPressedFunctionName == "AttemptPanelReroll"
@@ -183,14 +183,41 @@ local function refresh()
     end
 end
 
+local recorded, lastFrame, sampled = nil, -1, -1
+local function record(now)
+    local run = game.CurrentRun
+    local body = request and request.body
+    if now-sampled < 0.4 and recorded == body then return end
+    sampled,recorded=now,body
+    local room = run and run.CurrentRoom
+    local value = "idle"
+    if game.GameState and run and run.Hero and room and run.RunDepthCache and not run.Cleared
+        and not run.Hero.IsDead and not game.CurrentHubRoom and room.RoomSetName~="Hub"
+        and not (game.HubRoomData and game.HubRoomData[room.Name]) then
+        local offer
+        if body then
+            local kind,rows=body:match("^([^|]+)|[^|]*|[^|]*|(.*)$")
+            if rows then offer=kind.."|"..rows:gsub("c2,[^|]*|",""):gsub("lives,[^|]*|","") end
+        end
+        value=cards.frame(run,game.GameState,combat(run),offer)
+    end
+    if value==lastFrame or #value>16370 then return end
+    local f=io.open(dir.."buddy-frame-v1.txt","wb")
+    if f then
+        f:write("BUDDY2|"..value.."\n")
+        f:close()
+        lastFrame=value
+    end
+end
+
 local function draw()
-    if not pending then return end
     local now = ImGui.GetTime()
     if now - checked >= 0.1 then
         checked = now
-        if not pcall(refresh) then pcall(clear); return end
+        if pending and not pcall(refresh) then pcall(clear) end
+        pcall(record,now)
     end
-    if not message or message == "" or now - updated > 1 then return end
+    if not pending or not message or message == "" or now - updated > 1 then return end
     ImGui.SetNextWindowPos(12, 12)
     ImGui.SetNextWindowBgAlpha(0.90)
     local flags = ImGuiWindowFlags.NoDecoration + ImGuiWindowFlags.NoInputs

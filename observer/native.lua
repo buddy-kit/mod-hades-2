@@ -282,21 +282,8 @@ local function snapshot()
         return "idle"
     end
     start(run)
-    local held, left, used = {}, 0, 0
-    for _, trait in pairs(hero.Traits or {}) do
-        if type(trait) == "table" and id(trait.Name) ~= "" then held[#held+1] = trait.Name end
-    end
-    table.sort(held)
-    for _ in pairs(hero.LastStands or {}) do left = left + 1 end
-    for _, n in pairs(room.LastStandsUsed or {}) do used = used + n end
-    local history = run.LootChoiceHistory or {}
-    local pick = ""
-    if history[#history] then
-        for _, choice in pairs(history[#history].UpgradeChoices or {}) do
-            if tostring(choice.Chosen) == "true" then pick = id(choice.Name) end
-        end
-    end
     local gold = number(GameState.Resources and GameState.Resources.Money or 0)
+    local history = run.LootChoiceHistory or {}
     local screen = ScreenAnchors and ScreenAnchors.ChoiceScreen
     local offer
     if screen then
@@ -316,12 +303,7 @@ local function snapshot()
     end
     if not screen then menuScreen, menuLoot = nil, nil end
     local ok, stats = pcall(combat, run)
-    if ok and stats then offer = stats .. "|" .. (offer or "none") end
-    return table.concat({number((GameState.CompletedRunsCache or #(GameState.RunHistory or {}))+1),
-        id(room.Name), number(run.RunDepthCache), number(run.GameplayTime),
-        number(hero.Health).."/"..number(hero.MaxHealth), number(left).."/"..number(hero.MaxLastStands),
-        number(hero.LastStandsUsed), number(used), gold, number(run.NumRerolls),
-        number(#history), pick, table.concat(held, ","), offer or "none"}, "|")
+    return cards.frame(run,GameState,ok and stats,offer)
 end
 
 local original, frame, last, warned = draw, 0

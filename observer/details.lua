@@ -178,4 +178,33 @@ function cards.exits(run,map,has,get,reveal)
     return rows
 end
 
+local function id(v) return key(v) or "" end
+local function number(v)
+    return type(v)=="number" and tostring(math.max(0,math.floor(v))) or ""
+end
+function cards.frame(run,GameState,stats,offer)
+    local hero,room=run.Hero,run.CurrentRoom
+    local held, left, used = {}, 0, 0
+    for _, trait in pairs(hero.Traits or {}) do
+        if type(trait) == "table" and id(trait.Name) ~= "" then held[#held+1] = trait.Name end
+    end
+    table.sort(held)
+    for _ in pairs(hero.LastStands or {}) do left = left + 1 end
+    for _, n in pairs(room.LastStandsUsed or {}) do used = used + n end
+    local history = run.LootChoiceHistory or {}
+    local pick = ""
+    if history[#history] then
+        for _, choice in pairs(history[#history].UpgradeChoices or {}) do
+            if tostring(choice.Chosen) == "true" then pick = id(choice.Name) end
+        end
+    end
+    local gold = number(GameState.Resources and GameState.Resources.Money or 0)
+    if stats then offer = stats .. "|" .. (offer or "none") end
+    return table.concat({number((GameState.CompletedRunsCache or #(GameState.RunHistory or {}))+1),
+        id(room.Name), number(run.RunDepthCache), number(run.GameplayTime),
+        number(hero.Health).."/"..number(hero.MaxHealth), number(left).."/"..number(hero.MaxLastStands),
+        number(hero.LastStandsUsed), number(used), gold, number(run.NumRerolls),
+        number(#history), pick, table.concat(held, ","), offer or "none"}, "|")
+end
+
 return cards
