@@ -42,6 +42,8 @@ impl Screen {
 pub struct Night {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub live: Option<crate::live::State>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub room_id: String,
     pub number: u32,
     pub revision: u32,
     pub weapon: String,
@@ -242,6 +244,7 @@ fn night(number: u32, r: &Value) -> Night {
     });
     Night {
         live: None,
+        room_id: text(&room["Name"]),
         health,
         defiance,
         spent_here,

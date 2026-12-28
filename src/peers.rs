@@ -264,6 +264,8 @@ pub fn watch(
         let Ok(root) = paths::data() else { return };
         let peer = sync.then(|| replica().ok()).flatten();
         let mut recorder = None;
+        let start = std::time::SystemTime::now();
+        let mut first = true;
         let mut watch = crate::collector::Watch::default();
         loop {
             if let Some(p) = &peer {
@@ -277,10 +279,13 @@ pub fn watch(
             }
             match watch.poll() {
                 Ok(Some((slot, p))) => {
-                    if let Some(rec) = &mut recorder
-                        && let Err(e) = rec.observe(slot, &p)
-                    {
-                        eprintln!("Recorder: {e}");
+                    if let Some(rec) = &mut recorder {
+                        if first && watch.predates(start) {
+                            rec.prime(slot, &p);
+                        } else if let Err(e) = rec.observe(slot, &p) {
+                            eprintln!("Recorder: {e}");
+                        }
+                        first = false;
                     }
                     feed.lock().unwrap().observe(slot, p.current);
                 }
