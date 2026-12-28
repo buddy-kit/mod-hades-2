@@ -8,11 +8,11 @@ With Buddy 0.2.0 installed, unpack the matching local test archive and run `sh i
 
 - **Builds** — Choose one of 24 Aspect plans on the left. Click boons to mark them as held. Try **Glorious Disaster**, select **Prominence Flare** and compare Zeus with a Pom. Now select Heaven Strike. With the two prerequisite groups filled, a Duo becomes possible. Changing plans resets the preview.
 - **Chronicle** — Browse the newest local profile. Select a night and a saved choice to compare the actual pick with advice for a matching Aspect. Use **Plan from night** to load that build into the planner. Compare potential Pom targets or set gold and prices in Shop. Older nights often retain summaries only. Records may show internal names for uncommon traits.
-- **Settings** — General has Buddy scale, prereleases, game management and a controller guide. Connections has device grants, pairing and remote build controls. Hades II has the overlay, current checkpoint, icons and save locations.
+- **Settings** — General has Buddy scale, prereleases, game management and a controller guide. Connections has device grants, pairing and remote build controls. Hades II shows the current checkpoint, icons and save locations. SteamOS also has launch options for the HUD.
 
 Use the bumpers to reach Settings and triggers to cycle sections. D-pad up/down moves between rows, left/right adjusts a value, confirm activates the selected row and back returns to Builds. Each section remembers its row while the plugin is open. Focus the pairing code field and use the controller keyboard to type. With a physical keyboard use Page Up/Page Down, arrows and Enter.
 
-The game can run on the same Mac or SteamOS machine. Checkpoints refresh while the plugin is open. They do not prove which menu or exits are currently visible. The planner supports manual door comparisons. The [optional SteamOS observer](observer/README.md) can supply visible choices to the same engine for experimental in-game hints. No game inputs are sent.
+On native macOS the plugin is a checkpoint reader, recorder, planner and paired viewer. See the [Bridge research](docs/bridge-sources.md) for what each platform can observe. Checkpoints refresh while the plugin is open. They do not prove which menu or exits are currently visible. The planner supports manual door comparisons. The [optional SteamOS observer](observer/README.md) can supply visible choices to the same engine for experimental in-game hints. No game inputs are sent.
 
 ## Make your own path
 
@@ -40,12 +40,6 @@ For exact Olympian choices, Poms, Hammers, priced world shops, rerolls and fork 
 
 On a confirmed connection, the receiving device can enable **Allow overlay changes** for that peer. Select a saved build and use **Send selected build** in the other device’s Connections. This sets a dedicated overlay override. Use **Use local plan** to clear it. A different Aspect still uses its default path. No remote build library edits are allowed.
 
-## Experimental Mac overlay
-
-On macOS 14 or newer, select a plan in Builds, mark any held boons, then use **Settings → Hades II → Start overlay**. Launching the game or auto-starting the Buddy viewer leaves capture off. The first manual overlay start asks macOS for Screen Recording access. If macOS requires a restart, reopen Buddy after granting access. Use **Stop overlay** to end capture.
-
-The helper looks only for the foreground native Hades II window. It passes local text observations to Rust and keeps no images. It requires an English boon or Hammer heading and at least two recognized titles on consecutive observations. It uses the loadout at startup. Restart it after editing the plan. This preview can miss text and cannot reliably detect disabled choices. It does not read door icons. The offline fixture exercises Vision without capturing a screen.
-
 ## Development
 
 Check out [Buddy v0.2.0](https://github.com/buddy-kit/buddy/releases/tag/v0.2.0) in a sibling folder named `Buddy`. Use stable Rust and Python 3 for packaging.
@@ -68,6 +62,6 @@ The planner and Chronicle resolve icons from your own installed game. The Rust r
 
 Buddy uses Caesar Dressing for headings, navigation and settings labels. For body text, values, controls and overlay advice it looks for **P22 Underground SC Heavy** installed by the user. Install a licensed standalone face through Font Book on macOS or Fontconfig on SteamOS and reopen Hades II in Buddy. For nonstandard names, set `HADES2_P22_FONT` to the absolute path of your licensed OTF or TTF when launching Buddy or the SteamOS wrapper. Each device loads its own font. The plugin never extracts the game's compiled fonts or syncs font files.
 
-Missing or unreadable faces fall back to Lato in the plugin and SteamOS HUD, and the system font in the Mac advice banner. The optional Lua observer uses its host's ImGui font. [P22 licenses](https://p22.com/licensing/) distinguish local use from software embedding. Keep commercial font files out of source control and packages.
+Missing or unreadable faces fall back to Lato in the plugin and SteamOS HUD. The optional Lua observer uses its host's ImGui font. [P22 licenses](https://p22.com/licensing/) distinguish local use from software embedding. Keep commercial font files out of source control and packages.
 
 Original geometric artwork. [Caesar Dressing](https://github.com/google/fonts/tree/01a583718cbc0ab2e769902225195a95acb9bd50/ofl/caesardressing) and [Lato](https://github.com/google/fonts/tree/main/ofl/lato) are bundled under the SIL Open Font License. No Supergiant artwork or scripts are packaged.
