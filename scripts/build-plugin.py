@@ -69,7 +69,8 @@ def main():
         shutil.copy2(ROOT / "assets" / font / "OFL.txt", licenses / (font + "-OFL.txt"))
     notices(target, licenses / "ThirdPartyNotices.txt")
     if target.endswith("-linux-gnu"):
-        shutil.copytree(ROOT / "observer", dest / "observer", dirs_exist_ok=True)
+        shutil.copytree(ROOT / "observer", dest / "observer", dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("native.lua"))
     if args.test_package:
         shutil.copy2(ROOT / "scripts/install-test.sh", dest)
         manifest = {k: meta[k] for k in ("id", "name", "api", "version", "description", "author", "homepage", "game_processes")}
