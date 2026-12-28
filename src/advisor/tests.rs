@@ -153,3 +153,14 @@ fn targets_respect_equipped_slots_and_room_god() {
         ["DemeterManaBoon", "DemeterCastBoon"]
     );
 }
+
+#[test]
+fn moros_values_a_hammer_over_gold() {
+    let d = decision(
+        "moros",
+        Kind::Door,
+        &["HephaestusSpecialBoon"],
+        &["RoomMoneyDrop", "WeaponUpgrade"],
+    );
+    assert_eq!(pick(&d), Some(1));
+}

@@ -279,6 +279,12 @@ fn goals(ui: &mut Ui, n: &Night, build: Option<&builds::Build>) {
         } else if let Some(pool) = &n.next_pool {
             ui.label(format!("Next pool  ·  {pool}"));
         }
+        if !n.exits.is_empty() {
+            ui.label(
+                RichText::new(format!("Saved exits (partial)  ·  {}", n.exits.join(", ")))
+                    .color(GOLD),
+            );
+        }
         let pending = advisor::targets(n, p);
         if pending.is_empty() {
             ui.label("No open build targets");

@@ -26,7 +26,11 @@ impl Field {
             (Root, "CurrentRun") | (History, _) => Run,
             (Run, "Hero") => Hero,
             (Run, "CurrentRoom") => Room,
-            (Room, "ChosenRewardType" | "ForceLootName" | "ExitsUnlocked") => All,
+            (
+                Room,
+                "ChosenRewardType" | "ForceLootName" | "ExitsUnlocked" | "OfferedRewards"
+                | "ExitDoorRooms" | "UnavailableDoors",
+            ) => All,
             (Run, "NextRewardStoreName") => All,
             (
                 Run,

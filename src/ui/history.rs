@@ -41,6 +41,9 @@ impl App {
         if let Some(pool) = &n.next_pool {
             ui.label(format!("Next reward pool  ·  {pool}"));
         }
+        if !n.exits.is_empty() {
+            ui.label(format!("Saved exits (partial)  ·  {}", n.exits.join(", ")));
+        }
         ui.horizontal_wrapped(|ui| {
             for detail in [
                 n.outcome.to_owned(),
