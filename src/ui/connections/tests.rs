@@ -62,6 +62,7 @@ fn header_opens_trusted_device_before_first_recording() {
         let ctx = Context::default();
         setup(&ctx);
         let mut app = App {
+            tab: Tab::Builds,
             connections: Connections {
                 devices: vec![deck()],
                 local_name: "Mac".into(),
@@ -122,7 +123,7 @@ fn header_opens_trusted_device_before_first_recording() {
 }
 
 #[test]
-fn chronicle_defaults_to_recordings_and_keeps_game_history_opt_in() -> anyhow::Result<()> {
+fn run_history_defaults_to_recordings_and_keeps_game_history_opt_in() -> anyhow::Result<()> {
     let dir = tempfile::tempdir()?;
     let lib = recordings::library(dir.path());
     fs::create_dir_all(&lib.originals)?;
@@ -181,7 +182,7 @@ fn current_save_can_only_fill_the_same_checkpoint() {
 }
 
 #[test]
-fn chronicle_positions_history_advice_and_events() -> anyhow::Result<()> {
+fn run_history_opens_with_archive_advice_and_events() -> anyhow::Result<()> {
     use crate::{advisor::Advice, live::State};
     let (mut menu, _) = crate::bridge::parse(
         "1|8|boon|24/80|TorchDetonateAspect|ZeusWeaponBoon,Rare,,0|ZeusManaBoon,Common,,0|ZeusSprintBoon,Epic,,0",
@@ -231,10 +232,7 @@ fn chronicle_positions_history_advice_and_events() -> anyhow::Result<()> {
     ] {
         let ctx = Context::default();
         setup(&ctx);
-        let mut app = App {
-            tab: Tab::History,
-            ..Default::default()
-        };
+        let mut app = App::default();
         app.connections.scan_library(root.path());
         let mut draw = || {
             app.connections.last = Some(Instant::now());
@@ -263,6 +261,7 @@ fn chronicle_positions_history_advice_and_events() -> anyhow::Result<()> {
                 .unwrap_or_else(|| panic!("missing {text} at {w}"))
         };
         let title = find("Moros  ·  Night 17");
+        assert!(find("Run History").y < title.y);
         assert!(title.y < 170.);
         if w < 700. {
             find("‹ Runs");

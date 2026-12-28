@@ -335,6 +335,20 @@ impl App {
 mod tests {
     use super::*;
     #[test]
+    fn bumpers_reach_builds_and_settings_from_run_history() {
+        let ctx = Context::default();
+        setup(&ctx);
+        let mut app = App::default();
+        let mut pad = Pad::default();
+        assert!(app.tab == Tab::History && app.connections.recording_selected());
+        for (page, expected) in [(-1, Tab::Builds), (1, Tab::History), (1, Tab::Settings)] {
+            pad.page = page;
+            let _ = ctx.run(RawInput::default(), |ctx| app.controls(ctx, &mut pad));
+            assert!(app.tab == expected);
+        }
+    }
+
+    #[test]
     fn settings_browse_adjust_and_restore_focus() {
         use buddy_plugin_api::General;
         for (w, h) in [(480., 320.), (720., 412.), (1180., 800.)] {
