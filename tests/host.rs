@@ -64,7 +64,6 @@ fn desktop_roundtrip() {
         assert!(!result.frame.meshes.is_empty());
         assert!(result.frame.meshes.iter().all(|(_, m)| m.is_valid()));
     }
-    // Scrub an archive and verify that marking it never changes the recording.
     let mut send_key = |key, (w, h): (i32, i32)| {
         let events = [true, false]
             .into_iter()
@@ -99,7 +98,7 @@ fn desktop_roundtrip() {
         change
     };
     let original = std::fs::read(&replay).unwrap();
-    assert_eq!(send_key(Key::Tab, (1280, 800)), None);
+    // Scrub and bookmark the startup archive without switching tabs.
     for size in sizes {
         for key in [Key::Home, Key::PageDown, Key::End, Key::PageUp] {
             assert_eq!(send_key(key, size), None);

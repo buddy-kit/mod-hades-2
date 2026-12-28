@@ -16,11 +16,13 @@ use egui::*;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
+const RUN_HISTORY: &str = "Run History";
+
 #[derive(Default, PartialEq, Clone, Copy)]
 enum Tab {
-    #[default]
     Builds,
     Editor,
+    #[default]
     History,
     Settings,
 }
@@ -93,9 +95,6 @@ impl App {
             status: "Looking for a checkpoint…".into(),
             ..Default::default()
         };
-        if s.connections.local_live() {
-            s.tab = Tab::History;
-        }
         s.select(
             s.editor
                 .book
@@ -198,7 +197,7 @@ impl App {
                     if self.tab == Tab::Editor {
                         ui.label(tab_label("Editor").color(MINT));
                     }
-                    ui.selectable_value(&mut self.tab, Tab::History, tab_label("Chronicle"));
+                    ui.selectable_value(&mut self.tab, Tab::History, tab_label(RUN_HISTORY));
                     ui.selectable_value(&mut self.tab, Tab::Settings, tab_label("Settings"));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if buddy_plugin_api::window_mode(ctx) == Some(true)

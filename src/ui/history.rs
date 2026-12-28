@@ -62,7 +62,11 @@ impl App {
             return;
         }
         let Some(n) = from.or_else(|| self.nights().nth(self.night).cloned()) else {
-            ui.label(RichText::new("Chronicle").font(heading(27.)).color(GOLD));
+            ui.label(
+                RichText::new(super::RUN_HISTORY)
+                    .font(heading(27.))
+                    .color(GOLD),
+            );
             ui.label(&self.status);
             ui.label("Your first saved night will appear here. You can try the build planner now.");
             return;

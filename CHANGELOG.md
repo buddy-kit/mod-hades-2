@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Desktop — Show Keepsake icons and distinguish Max Health and Max Magick increases in Chronicle. Refresh older private caches on viewers without a game installation.
+- Desktop — Show Keepsake icons and distinguish Max Health and Max Magick increases in Run History. Refresh older private caches on viewers without a game installation.
 - Desktop + In-game — Use game artwork for supported room rewards and preserve icon proportions.
 
 - Desktop — Size the Hades II Dock icon consistently with Ravenswatch on macOS.
@@ -16,10 +16,12 @@
 
 ### Changed
 
+- Desktop — The Hades II viewer now opens on Run History, even when the game is closed or you have no recordings yet.
+
 - Desktop + In-game — Match Mac events to the room and pick history. Launching to the title screen alone no longer records a pre-existing checkpoint.
 - In-game — Consider a second Hammer when another build target is available. Weigh healing against remaining health and price, and recommend restoring a missing Death Defiance when the Mac game reports a charge available to buy.
 
-- Desktop — Browse searchable runs and local favorites on the left in Chronicle. Select **Game saves** for local save history. The Buddy 0.3.0 layout shows Aspect icons from your game, the build below the timeline and events on the right.
+- Desktop — Browse searchable runs and local favorites on the left in Run History. Select **Game saves** for local save history. The Buddy 0.3.0 layout shows Aspect icons from your game, the build below the timeline and events on the right.
 
 - Desktop — The Mac plugin runs as a single native executable and reads Hades II checkpoints directly.
 
@@ -36,7 +38,7 @@
 - In-game — See live boon, Pom, Hammer, shop and exit choices on Mac. Buddy reads a temporary script copy at launch and leaves the Steam installation intact.
 - Desktop — Review event-time advice, gold, rerolls and Death Defiance changes from the Mac Bridge in local and shared recordings.
 
-- Desktop + In-game — See saved health and Death Defiance charges. Chronicle also shows charges used in the room when recorded.
+- Desktop + In-game — See saved health and Death Defiance charges. Run History also shows charges used in the room when recorded.
 
 - In-game — Follow build and Hammer targets in a click-through Mac overlay and review the last recorded boon selection with local artwork.
 - Desktop + In-game — Start the recorder from Steam with Buddy Bridge and use Buddy’s existing network service. See the saved reward pool and partial exit information where available.
@@ -52,14 +54,14 @@
 - Desktop + In-game — Filter by weapon, Aspect and god, save personal builds, choose from three contextual suggestions and use your selected path for matching advice.
 - Desktop + CLI — Import supported BrokenBuilds links or Buddy JSON. Browse, build and type with a controller on macOS and SteamOS.
 
-- Desktop + CLI — Record checkpoint segments with a headless game launcher and follow personal devices in Chronicle. Use Connections to approve Hades II sharing independently.
+- Desktop + CLI — Record checkpoint segments with a headless game launcher and follow personal devices in Run History. Use Connections to approve Hades II sharing independently.
 
-- Desktop + CLI — Find boon and Hammer icons in the installed game, show them in Builds and Chronicle, and check local art with `--check-art`.
+- Desktop + CLI — Find boon and Hammer icons in the installed game, show them in Builds and Run History, and check local art with `--check-art`.
 
 - Desktop + CLI — Read local Hades II checkpoints on macOS and SteamOS. Separate archived nights from current progress and preserve missing choices.
 - CLI — Inspect, export or follow the newest profile without changing the game or its saves.
 - Desktop + CLI — Compare doors, boons, Hammers, Poms and shop choices across 24 Aspect plans. Review recorded offers without using future picks.
-- Desktop — Browse an interactive build planner, compare two rewards and search the Chronicle by weapon or Aspect. Includes native Buddy window, picker theme and original lunar artwork.
+- Desktop — Browse an interactive build planner, compare two rewards and search Run History by weapon or Aspect. Includes native Buddy window, picker theme and original lunar artwork.
 - In-game — Test an optional SteamOS observer for ordinary visible exits and choice screens with an existing Hell2Modding profile. The native checkpoint reader remains independent.
 
 ### Fixed
