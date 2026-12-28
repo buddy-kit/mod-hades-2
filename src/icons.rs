@@ -24,8 +24,28 @@ pub const GODS: [&str; 10] = [
 pub mod cache;
 fn sources() -> impl Iterator<Item = &'static str> {
     GODS.into_iter().chain([
-        "Duo", "Staff", "Axe", "Lob", "Torch", "Dagger", "Suit", "Aspect", "Artemis", "Athena",
-        "Hades", "Dionysus", "Icarus", "Keepsake",
+        "Duo",
+        "Staff",
+        "Axe",
+        "Lob",
+        "Torch",
+        "Dagger",
+        "Suit",
+        "Aspect",
+        "Artemis",
+        "Athena",
+        "Hades",
+        "Dionysus",
+        "Icarus",
+        "Keepsake",
+        "Elementals",
+        "Chaos",
+        "Echo",
+        "Store",
+        "Arachne",
+        "Circe",
+        "Medea",
+        "Narcissus",
     ])
 }
 pub struct Trait {

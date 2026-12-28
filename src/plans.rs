@@ -751,6 +751,11 @@ pub fn label(id: &str) -> String {
         "SuitComboForwardRocketTrait" => "Elephant Rockets",
 
         "TrialUpgrade" => "Chaos",
+        "TemporaryImprovedSecondaryTrait" => "Chimaera Jerky",
+        "ElementalDamageFloorBoon" => "Air Quality",
+        "EchoDoubleLevelBoon" => "Pom Pom Pom",
+        "HadesManaUrnBoon" => "Cinerary Circle",
+        "OmegaDelayedDamageBoon" => "Cut Above",
         "HermesUpgrade" => "Hermes",
         "Hidden" => "Hidden reward",
         "LastStandDrop" => "Death Defiance",
