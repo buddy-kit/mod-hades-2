@@ -39,6 +39,7 @@ pub(super) struct Pad {
     keyboard: Option<usize>,
     back: bool,
     add: bool,
+    analyze: bool,
     connected: bool,
 }
 const KEYS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -⌫✓";
@@ -114,6 +115,7 @@ impl Pad {
             key(input, Key::Escape);
             self.back = true
         }
+        self.analyze = edge(7);
         if edge(3) {
             self.add = true;
         }
@@ -250,7 +252,7 @@ impl App {
                             .split_whitespace()
                             .next()
                             .unwrap_or("");
-                        ui.colored_label(MINT, format!("{mark} · mark"));
+                        ui.colored_label(MINT, format!("{mark} · mark   L3 · analysis"));
                         ui.label(
                             "← → events   ↑ ↓ offers   Triggers · runs   Back · follow   Bumpers · pages",
                         );
@@ -272,6 +274,9 @@ impl App {
             && self.connections.recording_selected()
             && !Popup::is_any_open(ctx)
         {
+            if std::mem::take(&mut pad.analyze) {
+                self.connections.analyze ^= true;
+            }
             match pad.focus.take() {
                 Some(FocusDirection::Up) => self.connections.step_offer(-1, &mut self.screen),
                 Some(FocusDirection::Down) => self.connections.step_offer(1, &mut self.screen),

@@ -84,7 +84,8 @@ impl App {
                 self.connections.events(ui, &mut self.screen)
             });
         }
-        let review = self.review(&n);
+        let analysis = recording && self.connections.analyze;
+        let review = if analysis { None } else { self.review(&n) };
         let docked = !short && review.as_ref().is_some_and(|r| r.dock(ui, &mut area));
         let mut show = |ui: &mut Ui| {
             if recording && !sidebar {
@@ -98,7 +99,11 @@ impl App {
             }
             paper(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                self.details(ui, &n);
+                if analysis {
+                    self.connections.analysis(ui, self.editor.book.selected());
+                } else {
+                    self.details(ui, &n);
+                }
             });
         };
         if short {

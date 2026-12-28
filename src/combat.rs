@@ -131,12 +131,10 @@ impl Combat {
     }
 }
 
-#[cfg(any(target_os = "macos", test))]
 #[derive(Default)]
 pub struct Window {
     rooms: std::collections::VecDeque<(u32, u32, u32, Counts)>,
 }
-#[cfg(any(target_os = "macos", test))]
 impl Window {
     // Use the entry counters from at most two rooms back, never a later save.
     pub fn recent(&mut self, night: u32, depth: u32, time: u32, c: &Combat) -> Option<Counts> {
