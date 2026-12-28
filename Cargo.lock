@@ -1584,6 +1584,7 @@ dependencies = [
  "eframe",
  "egui",
  "iroh",
+ "libc",
  "libloading",
  "lz4_flex",
  "objc2 0.6.5",
