@@ -56,14 +56,6 @@ pub(super) struct Connections {
     transport: timeline::Transport,
 }
 impl Connections {
-    pub fn local_live(&mut self) -> bool {
-        self.local_name = peers::name();
-        self.scan();
-        self.active
-            .as_ref()
-            .and_then(|p| p.extension())
-            .is_some_and(|s| s == "jsonl")
-    }
     pub fn recording_selected(&self) -> bool {
         !self.save_history
     }

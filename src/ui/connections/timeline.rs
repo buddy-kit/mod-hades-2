@@ -329,7 +329,11 @@ impl Connections {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().button_padding = vec2(6., 3.);
-                ui.label(RichText::new("Chronicle").font(heading(18.)).color(GOLD));
+                ui.label(
+                    RichText::new(super::super::RUN_HISTORY)
+                        .font(heading(18.))
+                        .color(GOLD),
+                );
                 if ui.selectable_label(!self.transport.offers, "All").clicked() {
                     self.transport.offers = false;
                     self.transport.jump = true;
