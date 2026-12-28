@@ -237,14 +237,28 @@ fn combat(ui: &mut Ui, c: &crate::combat::Combat, room: Option<(f64, Option<f64>
                 .font(bold(17.))
                 .color(MINT),
         );
-        if let Some(n) = c.taken {
+        if let Some(n) = c.damage() {
             ui.label(RichText::new(format!("{n:.0} taken")).color(LILAC));
+        }
+        if let Some(cost) = c.payments().filter(|n| *n > 0.) {
+            ui.label(format!("{cost:.0} HP paid"));
+        }
+        if let Some(raw) = c.taken.filter(|v| Some(*v) != c.damage()) {
+            ui.label(format!("{raw:.0} raw"))
+                .on_hover_text("Game total including payments and overkill");
         }
         if let Some(armor) = c.armor.filter(|a| *a > 0) {
             ui.label(format!("{armor} Armor"));
         }
         if let Some((m, max)) = c.mana.zip(c.max_mana) {
-            ui.label(format!("{m}/{max} Magick"));
+            if let Some(cap) = c.available_mana {
+                ui.label(format!(
+                    "{m}/{cap} Magick · {} primed",
+                    max.saturating_sub(cap)
+                ));
+            } else {
+                ui.label(format!("{m} Magick · {max} total"));
+            }
         }
     });
     if let Some((outgoing, incoming)) = room {
@@ -292,7 +306,10 @@ fn combat(ui: &mut Ui, c: &crate::combat::Combat, room: Option<(f64, Option<f64>
         );
     }
     if let Some(from) = &c.attackers {
-        let mut sources: Vec<_> = from.iter().filter(|(_, n)| **n > 0.).collect();
+        let mut sources: Vec<_> = from
+            .iter()
+            .filter(|(k, n)| **n > 0. && k.as_str() != "TrialUpgrade")
+            .collect();
         sources.sort_by(|a, b| b.1.total_cmp(a.1));
         if !sources.is_empty() {
             ui.horizontal_wrapped(|ui| {
@@ -314,6 +331,11 @@ fn combat(ui: &mut Ui, c: &crate::combat::Combat, room: Option<(f64, Option<f64>
             ui.label(RichText::new("This session").color(GOLD));
             for (key, name) in [
                 ("Hits", "hits"),
+                ("Healed", "HP healed"),
+                ("Overkill", "overkill"),
+                ("ArmorDamage", "armor damage"),
+                ("EnemyHP", "enemy HP"),
+                ("BlastHits", "blast hits"),
                 ("Crits", "crits"),
                 ("Doubles", "double hits"),
                 ("Spent", "Magick spent"),

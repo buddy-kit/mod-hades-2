@@ -245,8 +245,8 @@ impl Connections {
             .last()?;
         let dealt = end.total() - start.total();
         let taken = end
-            .taken
-            .zip(start.taken)
+            .damage()
+            .zip(start.damage())
             .map(|(e, s)| e - s)
             .filter(|n| *n >= 0.);
         (dealt > 0. || taken.is_some_and(|n| n > 0.)).then_some((dealt.max(0.), taken))

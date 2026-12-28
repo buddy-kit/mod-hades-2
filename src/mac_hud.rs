@@ -310,7 +310,7 @@ fn goals(ui: &mut Ui, n: &Night, build: Option<&builds::Build>) {
             && c.total() > 0.
         {
             let taken = c
-                .taken
+                .damage()
                 .map(|v| format!("  ·  {v:.0} taken"))
                 .unwrap_or_default();
             ui.label(

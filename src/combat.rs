@@ -12,6 +12,8 @@ pub struct Combat {
     pub attackers: Option<Counts>,
     pub fired: Option<Counts>,
     pub taken: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub available_mana: Option<u32>,
     pub max_mana: Option<u32>,
     pub mana: Option<u32>,
     pub armor: Option<u32>,
@@ -28,12 +30,32 @@ fn valid(map: &Counts) -> bool {
 
 impl Combat {
     pub fn valid(&self) -> bool {
-        valid(&self.dealt)
+        self.available_mana
+            .is_none_or(|m| self.max_mana.is_some_and(|max| m <= max))
+            && valid(&self.dealt)
             && [&self.incoming, &self.attackers, &self.fired, &self.session]
                 .into_iter()
                 .flatten()
                 .all(valid)
             && self.taken.is_none_or(|n| (0.0..=1e12).contains(&n))
+    }
+    // Per-attacker counters exclude overkill. Gate payments have their own attacker.
+    pub fn payments(&self) -> Option<f64> {
+        self.attackers
+            .as_ref()
+            .map(|m| m.get("TrialUpgrade").copied().unwrap_or_default())
+    }
+    pub fn damage(&self) -> Option<f64> {
+        let map = self.attackers.as_ref()?;
+        if map.is_empty() && self.taken? > 0. {
+            return None;
+        }
+        Some(
+            map.iter()
+                .filter(|(k, _)| k.as_str() != "TrialUpgrade")
+                .map(|(_, n)| n)
+                .sum(),
+        )
     }
     pub fn total(&self) -> f64 {
         self.dealt.values().sum()
@@ -61,6 +83,14 @@ impl Combat {
             attackers: read("DamageTakenFromRecord"),
             fired: read("WeaponsFiredRecord"),
             taken: run["TotalDamageTaken"].as_f64(),
+            available_mana: run["Hero"]["ReserveManaSources"]
+                .as_object()
+                .and_then(|sources| {
+                    let held = sources
+                        .values()
+                        .try_fold(0., |sum, v| Some(sum + v.as_f64().filter(|v| *v >= 0.)?))?;
+                    Some((stat("MaxMana")? as f64 - held).max(0.).ceil() as u32)
+                }),
             max_mana: stat("MaxMana"),
             mana: stat("Mana"),
             armor: stat("HealthBuffer"),
@@ -95,6 +125,7 @@ impl Combat {
             mana: f.next()?.parse().ok(),
             armor: f.next()?.parse().ok(),
             session: f.next().and_then(map),
+            available_mana: f.next().and_then(|v| v.parse().ok()),
         };
         (f.next().is_none() && c.valid()).then_some(c)
     }
@@ -218,6 +249,11 @@ fn group(id: &str) -> &'static str {
         | "HephSprintBlast"
         | "HephLeapBlast"
         | "HephCastBlast" => "Hephaestus blasts",
+        "ProjectileZeusSpark" => "Static Shock",
+        "ProjectileAresSwordEx" => "Cut Above",
+        "HadesUrnDeath" => "Cinerary Circle",
+        "HadesPreDamageBoon" => "Old Grudge",
+        "BeamTrap" | "SteamCubeExplosion" | "SteamTrap" | "SteamTrapFast" => "Environment",
         "ZeusEchoStrike" => "Blitz",
         "ZeusZeroManaStrike" => "Power Surge",
         "ArtemisSupportingFire" => "Supporting Fire",

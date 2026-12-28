@@ -23,8 +23,9 @@ impl Field {
             (Root, "Revision")
             | (
                 Hero,
-                "Weapons" | "Traits" | "Health" | "MaxHealth" | "Mana" | "MaxMana" | "HealthBuffer"
-                | "LastStands" | "MaxLastStands" | "LastStandsUsed",
+                "Weapons" | "Traits" | "Health" | "MaxHealth" | "Mana" | "MaxMana"
+                | "ReserveManaSources" | "HealthBuffer" | "LastStands" | "MaxLastStands"
+                | "LastStandsUsed",
             ) => All,
             (Root, "GameState") => Game,
             (Game, "RunHistory") => History,

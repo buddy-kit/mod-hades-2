@@ -150,6 +150,10 @@ local function combat(run)
         encode(run.DamageTakenFromRecord), encode(run.WeaponsFiredRecord),
         stat(run.TotalDamageTaken, 10), stat(h.MaxMana), stat(h.Mana), stat(h.HealthBuffer)}, ",")
     if events and next(events) then row = row .. "," .. encode(events) end
+    local ok, available = pcall(GetHeroMaxAvailableMana)
+    if ok and type(available) == "number" and h.MaxMana and available >= 0 and available <= h.MaxMana then
+        row = row .. (events and next(events) and "," or ",,") .. stat(available)
+    end
     if #row <= 8192 then return row end
 end
 

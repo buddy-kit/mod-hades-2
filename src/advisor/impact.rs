@@ -52,7 +52,7 @@ pub fn assess(
         } else {
             0
         };
-        if hp < max && run.taken.is_some_and(|n| n >= f64::from(max)) {
+        if hp < max && run.damage().is_some_and(|n| n >= f64::from(max)) {
             risk += 8
         }
     }
@@ -129,7 +129,9 @@ impl Model<'_> {
             _ => 0,
         };
         let protect = |points: i32, text: String| {
-            if self.risk == 0 && self.run.total() < 300. && self.run.taken.unwrap_or_default() == 0.
+            if self.risk == 0
+                && self.run.total() < 300.
+                && self.run.damage().unwrap_or_default() == 0.
             {
                 return None;
             }
@@ -324,7 +326,7 @@ impl Model<'_> {
                     if self
                         .run
                         .mana
-                        .zip(self.run.max_mana)
+                        .zip(self.run.available_mana.or(self.run.max_mana))
                         .is_some_and(|(m, max)| max > 0 && m <= max / 4) =>
                 {
                     impact(

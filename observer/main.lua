@@ -48,6 +48,10 @@ local function combat(run)
     local row = table.concat({"c2", dealt, encode(run.DamageDealtByEnemiesRecord),
         encode(run.DamageTakenFromRecord), encode(run.WeaponsFiredRecord),
         stat(run.TotalDamageTaken, 10), stat(h.MaxMana), stat(h.Mana), stat(h.HealthBuffer)}, ",")
+    local ok, available = pcall(game.GetHeroMaxAvailableMana)
+    if ok and type(available) == "number" and h.MaxMana and available >= 0 and available <= h.MaxMana then
+        row = row .. ",," .. stat(available)
+    end
     if #row <= 8192 then return row end
 end
 
