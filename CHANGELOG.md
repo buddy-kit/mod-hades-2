@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Desktop — Size the Hades II Dock icon consistently with Ravenswatch on macOS.
+
 - In-game — Clear Mac offers after a confirmed pick even while the menu is closing.
 
 - In-game — Keep the overlay hidden at startup and in the Crossroads. Expired Mac telemetry no longer shows build targets from a previous checkpoint.
@@ -14,7 +16,7 @@
 - Desktop + In-game — Match Mac events to the room and pick history. Launching to the title screen alone no longer records a pre-existing checkpoint.
 - In-game — Consider a second Hammer when another build target is available. Weigh healing against remaining health and price, and recommend restoring a missing Death Defiance when the Mac game reports a charge available to buy.
 
-- Desktop — Chronicle opens on Buddy recordings. Choose Game save history to see nights from the local save separately.
+- Desktop — Browse searchable runs and local favorites on the left in Chronicle. Select **Game saves** for local save history. The Buddy 0.3.0 layout shows Aspect icons from your game, the build below the timeline and events on the right.
 
 - Desktop — The Mac plugin runs as a single native executable and reads Hades II checkpoints directly.
 
@@ -26,7 +28,7 @@
 - Desktop + In-game — Rank supported boons, Poms and Hammers with observed damage sources, build goals and defensive needs. The Mac overlay can estimate the effect of stacking and range from observed hits.
 - Desktop — See damage by source and incoming damage at each recorded moment. Matched choices retain their original pre-pick advice.
 
-- Desktop — Scrub recorded events, play at two speeds and bookmark moments locally. Step between events with the D-pad and switch recordings with the triggers.
+- Desktop — Scrub recorded events, play at two speeds and bookmark moments locally. Filter the list to offers and compare suggestions with your picks. D-pad Up and Down jump between menus, Left and Right step through events, and triggers switch runs.
 
 - In-game — See live boon, Pom, Hammer, shop and exit choices on Mac. Buddy reads a temporary script copy at launch and leaves the Steam installation intact.
 - Desktop — Review event-time advice, gold, rerolls and Death Defiance changes from the Mac Bridge in local and shared recordings.

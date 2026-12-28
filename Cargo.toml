@@ -1,6 +1,6 @@
 [package]
 name = "hades2-buddy"
-version = "0.1.0-alpha.14"
+version = "0.1.0-alpha.15"
 edition = "2024"
 publish = false
 
@@ -11,6 +11,7 @@ iroh = "1.4.1"
 [dependencies]
 buddy-net = {path="../Buddy/rust/buddy-net"}
 tokio = {version="1", features=["rt-multi-thread"]}
+chrono = {version="0.4", default-features=false, features=["clock"]}
 ab_glyph = "0.2"
 adler2 = "2"
 bcdec_rs = "0.2"

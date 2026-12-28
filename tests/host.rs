@@ -65,7 +65,7 @@ fn desktop_roundtrip() {
         assert!(result.frame.meshes.iter().all(|(_, m)| m.is_valid()));
     }
     // Scrub an archive and verify that marking it never changes the recording.
-    let mut press = |key| {
+    let mut send_key = |key, (w, h): (i32, i32)| {
         let events = [true, false]
             .into_iter()
             .map(|pressed| Event::Key {
@@ -77,7 +77,7 @@ fn desktop_roundtrip() {
             })
             .collect();
         let raw = RawInput {
-            screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(720., 412.))),
+            screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(w as f32, h as f32))),
             events,
             ..Default::default()
         };
@@ -94,10 +94,19 @@ fn desktop_roundtrip() {
         .unwrap();
         let (window, change) = receive_settings(&mut output).unwrap();
         assert!(!window.open_games);
+        assert!(!window.frame.meshes.is_empty());
+        assert!(window.frame.meshes.iter().all(|(_, m)| m.is_valid()));
         change
     };
     let original = std::fs::read(&replay).unwrap();
-    for key in [Key::Tab, Key::Home, Key::ArrowRight, Key::M] {
+    assert_eq!(send_key(Key::Tab, (1280, 800)), None);
+    for size in sizes {
+        for key in [Key::Home, Key::PageDown, Key::End, Key::PageUp] {
+            assert_eq!(send_key(key, size), None);
+        }
+    }
+    let mut press = |key| send_key(key, (720, 412));
+    for key in [Key::Home, Key::ArrowRight, Key::M] {
         assert_eq!(press(key), None);
     }
     assert_eq!(

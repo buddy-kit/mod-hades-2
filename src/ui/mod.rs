@@ -46,7 +46,6 @@ struct App {
     status: String,
     rx: Option<Receiver<Update>>,
     scroll: bool,
-    query: String,
 }
 impl App {
     fn start(ctx: &Context) -> Self {
@@ -166,17 +165,12 @@ impl App {
             if delta != 0 && !Popup::is_any_open(ctx) {
                 match self.tab {
                     Tab::Builds => self.move_plan(delta),
-                    Tab::History if self.connections.recording_selected() => {
-                        self.connections.step_recording(delta, &mut self.screen)
-                    }
-                    Tab::History => {
-                        let len = self.nights().count();
-                        self.night = self
-                            .night
-                            .saturating_add_signed(delta)
-                            .min(len.saturating_sub(1));
-                        self.screen = 0
-                    }
+                    Tab::History => self.connections.step_night(
+                        delta,
+                        &self.profile,
+                        &mut self.night,
+                        &mut self.screen,
+                    ),
                     Tab::Settings | Tab::Editor => (),
                 }
                 self.scroll = true;
@@ -244,24 +238,29 @@ impl App {
                     });
                 }
             });
-        let shelf = self.tab == Tab::Builds
-            || (self.tab == Tab::History && !self.connections.recording_selected());
-        if self.tab == Tab::History
-            && self.connections.recording_selected()
-            && ctx.content_rect().width() >= 920.
-        {
-            SidePanel::left("run-events")
-                .exact_width((ctx.content_rect().width() * 0.255).clamp(245., 330.))
+        let shelf = self.tab == Tab::Builds;
+        if self.tab == Tab::History && !small {
+            let width = if ctx.content_rect().height() < 840. {
+                232.
+            } else {
+                (ctx.content_rect().width() * 0.209).clamp(232., 284.)
+            };
+            SidePanel::left("night-library")
+                .exact_width(width)
                 .resizable(false)
                 .frame(
                     Frame::new()
                         .fill(Color32::from_rgb(21, 20, 40))
-                        .inner_margin(10.),
+                        .inner_margin(11.),
                 )
                 .show(ctx, |ui| {
-                    ui.label(RichText::new("Events").font(heading(22.)).color(GOLD));
-                    line(ui);
-                    self.connections.events(ui, &mut self.screen);
+                    self.connections.library_ui(
+                        ui,
+                        &self.profile,
+                        &mut self.night,
+                        &mut self.screen,
+                        scroll,
+                    )
                 });
         }
         if shelf && !small {
@@ -279,31 +278,44 @@ impl App {
                 });
         }
         CentralPanel::default()
-            .frame(
-                Frame::new()
-                    .fill(INK)
-                    .inner_margin(if small { 10. } else { 18. }),
-            )
+            .frame(Frame::new().fill(INK).inner_margin(
+                if small || self.tab == Tab::History && ctx.content_rect().height() < 840. {
+                    10.
+                } else {
+                    18.
+                },
+            ))
             .show(ctx, |ui| {
                 if self.tab == Tab::Settings {
                     self.settings_page(ui);
                     return;
                 }
+                if self.tab == Tab::History {
+                    if small && self.connections.drawer {
+                        self.connections.library_ui(
+                            ui,
+                            &self.profile,
+                            &mut self.night,
+                            &mut self.screen,
+                            scroll,
+                        );
+                    } else if ui.available_height() < 370. {
+                        ScrollArea::vertical()
+                            .id_salt("short-replay")
+                            .show(ui, |ui| self.history(ui, true));
+                    } else {
+                        self.history(ui, false);
+                    }
+                    return;
+                }
                 if small && shelf {
                     ui.horizontal(|ui| {
-                        let len = if self.tab == Tab::History {
-                            self.nights().count()
-                        } else {
-                            self.visible().len()
-                        };
-                        let i = if self.tab == Tab::History {
-                            self.night
-                        } else {
-                            self.visible()
-                                .iter()
-                                .position(|&i| i == self.current_row())
-                                .unwrap_or(0)
-                        };
+                        let rows = self.visible();
+                        let len = rows.len();
+                        let i = rows
+                            .iter()
+                            .position(|&i| i == self.current_row())
+                            .unwrap_or_default();
                         let mut next = i;
                         if ui.button("‹ Prev").clicked() {
                             next = i.saturating_sub(1)
@@ -312,12 +324,7 @@ impl App {
                             next = (i + 1).min(len.saturating_sub(1))
                         }
                         if next != i {
-                            if self.tab == Tab::History {
-                                self.night = next;
-                                self.screen = 0
-                            } else {
-                                self.move_plan(next as isize - i as isize)
-                            }
+                            self.move_plan(next as isize - i as isize)
                         }
                         if len > 0 {
                             ui.label(format!("{} / {}", next + 1, len));
@@ -341,113 +348,75 @@ impl App {
                             }
                         }
                         Tab::Editor => self.studio(ui),
-                        Tab::History => self.history(ui),
-                        Tab::Settings => unreachable!(),
+                        Tab::History | Tab::Settings => unreachable!(),
                     });
             });
     }
     fn shelf(&mut self, ui: &mut Ui, scroll: bool) {
-        let history = self.tab == Tab::History;
-        let n = if history {
-            self.nights().count()
-        } else {
-            self.filters(ui);
-            self.editor.count()
-        };
+        self.filters(ui);
+        let n = self.editor.count();
         ui.add_space(5.);
         ui.label(
-            RichText::new(if history {
-                format!("{n} local nights")
-            } else {
-                format!("{} build paths", self.visible().len())
-            })
-            .font(heading(20.))
-            .color(GOLD),
+            RichText::new(format!("{} build paths", self.visible().len()))
+                .font(heading(20.))
+                .color(GOLD),
         );
         line(ui);
-        if history {
-            ui.add(
-                TextEdit::singleline(&mut self.query)
-                    .hint_text("Weapon, Aspect, result…")
-                    .desired_width(f32::INFINITY),
-            );
-        }
-        let query = self.query.trim().to_lowercase();
         let mut next = None;
-        ScrollArea::vertical()
-            .id_salt(("shelf", history))
-            .show(ui, |ui| {
-                for i in 0..n {
-                    let (title, details, active) = if history {
-                        let Some(n) = self.nights().nth(i) else {
-                            continue;
-                        };
-                        let title = format!("#{}   {}", n.number, plans::aspect(&n.aspect));
-                        let desc = format!("{} · {}", plans::weapon(&n.weapon), n.outcome);
-                        if !format!("{title} {desc} {}", n.route)
-                            .to_lowercase()
-                            .contains(&query)
-                        {
-                            continue;
-                        }
-                        (title, desc, i == self.night)
-                    } else {
-                        if !self.editor.matches(i) {
-                            continue;
-                        }
-                        let (idx, b) = self.editor.entry(i);
-                        let p = &PLANS[idx];
-                        (
-                            b.map_or_else(|| p.name.to_owned(), |b| b.name.clone()),
-                            format!("{} · {}", plans::weapon(p.weapon), plans::aspect(p.aspect)),
-                            i == self.current_row(),
-                        )
-                    };
-                    let (r, response) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 51.), Sense::click());
-                    if response.clicked() {
-                        next = Some(i)
+        ScrollArea::vertical().id_salt("shelf").show(ui, |ui| {
+            for i in 0..n {
+                let (title, details, active) = {
+                    if !self.editor.matches(i) {
+                        continue;
                     }
-                    if (scroll || self.scroll) && active {
-                        response.scroll_to_me(Some(Align::Center))
-                    }
-                    if ui.is_rect_visible(r) {
-                        let p = ui.painter_at(r);
-                        if active || response.hovered() {
-                            p.rect_filled(r, 5., if active { JADE } else { PANEL });
-                        }
-                        diamond(
-                            &p,
-                            r.left_center() + vec2(12., 0.),
-                            7.,
-                            if active { MINT } else { LINE },
-                            active,
-                        );
-                        let x = r.left() + 26.;
-                        p.text(
-                            pos2(x, r.top() + 4.),
-                            Align2::LEFT_TOP,
-                            title,
-                            heading(if r.width() < 218. { 15. } else { 17. }),
-                            if active { MINT } else { IVORY },
-                        );
-                        p.text(
-                            pos2(x, r.bottom() - 5.),
-                            Align2::LEFT_BOTTOM,
-                            details,
-                            FontId::proportional(if r.width() < 218. { 12. } else { 14. }),
-                            MUTED,
-                        );
-                    }
+                    let (idx, b) = self.editor.entry(i);
+                    let p = &PLANS[idx];
+                    (
+                        b.map_or_else(|| p.name.to_owned(), |b| b.name.clone()),
+                        format!("{} · {}", plans::weapon(p.weapon), plans::aspect(p.aspect)),
+                        i == self.current_row(),
+                    )
+                };
+                let (r, response) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 51.), Sense::click());
+                if response.clicked() {
+                    next = Some(i)
                 }
-            });
-        if let Some(i) = next {
-            if history {
-                self.night = i;
-                self.screen = 0
-            } else {
-                self.choose(i)
+                if (scroll || self.scroll) && active {
+                    response.scroll_to_me(Some(Align::Center))
+                }
+                if ui.is_rect_visible(r) {
+                    let p = ui.painter_at(r);
+                    if active || response.hovered() {
+                        p.rect_filled(r, 5., if active { JADE } else { PANEL });
+                    }
+                    diamond(
+                        &p,
+                        r.left_center() + vec2(12., 0.),
+                        7.,
+                        if active { MINT } else { LINE },
+                        active,
+                    );
+                    let x = r.left() + 26.;
+                    p.text(
+                        pos2(x, r.top() + 4.),
+                        Align2::LEFT_TOP,
+                        title,
+                        heading(if r.width() < 218. { 15. } else { 17. }),
+                        if active { MINT } else { IVORY },
+                    );
+                    p.text(
+                        pos2(x, r.bottom() - 5.),
+                        Align2::LEFT_BOTTOM,
+                        details,
+                        FontId::proportional(if r.width() < 218. { 12. } else { 14. }),
+                        MUTED,
+                    );
+                }
             }
+        });
+        if let Some(i) = next {
+            self.choose(i)
         }
     }
 }

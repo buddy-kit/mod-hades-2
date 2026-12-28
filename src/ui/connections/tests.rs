@@ -179,3 +179,109 @@ fn current_save_can_only_fill_the_same_checkpoint() {
     });
     assert!(!matching_checkpoint(&n, &live));
 }
+
+#[test]
+fn chronicle_positions_history_advice_and_events() -> anyhow::Result<()> {
+    use crate::{advisor::Advice, live::State};
+    let (mut menu, _) = crate::bridge::parse(
+        "1|8|boon|24/80|TorchDetonateAspect|ZeusWeaponBoon,Rare,,0|ZeusManaBoon,Common,,0|ZeusSprintBoon,Epic,,0",
+    )?;
+    menu.build = "Recorded test build".into();
+    menu.best = Some(Advice {
+        index: 1,
+        title: "Mana".into(),
+        reason: "Low Magick".into(),
+    });
+    let offered = Night {
+        number: 17,
+        aspect: "TorchDetonateAspect".into(),
+        weapon: "WeaponTorch".into(),
+        route: "Underworld".into(),
+        depth: Some(2),
+        seconds: Some(25),
+        outcome: "Observed".into(),
+        live: Some(State {
+            prompt: Some(menu),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut picked = offered.clone();
+    let live = picked.live.as_mut().unwrap();
+    live.picks = 1;
+    live.last_pick = "ZeusWeaponBoon".into();
+    let root = tempfile::tempdir()?;
+    let dir = recordings::library(root.path()).originals;
+    fs::create_dir_all(&dir)?;
+    fs::write(
+        dir.join("night-sample12.archive"),
+        format!(
+            "{}\n{}\n",
+            serde_json::to_string(&offered)?,
+            serde_json::to_string(&picked)?
+        ),
+    )?;
+    for (w, h) in [
+        (480., 320.),
+        (720., 412.),
+        (1024., 768.),
+        (1280., 800.),
+        (1260., 864.),
+        (1440., 960.),
+    ] {
+        let ctx = Context::default();
+        setup(&ctx);
+        let mut app = App {
+            tab: Tab::History,
+            ..Default::default()
+        };
+        app.connections.scan_library(root.path());
+        let mut draw = || {
+            app.connections.last = Some(Instant::now());
+            app.connections.refreshed = Some(Instant::now());
+            ctx.run(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(w, h))),
+                    ..Default::default()
+                },
+                |ctx| app.draw(ctx),
+            )
+        };
+        draw();
+        let frame = draw();
+        let find = |text: &str| {
+            frame
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    Shape::Text(t) if t.galley.text() == text => {
+                        let row = t.galley.rows.first()?;
+                        Some(t.pos + vec2(row.pos.x + row.glyphs.first()?.pos.x, row.pos.y))
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("missing {text} at {w}"))
+        };
+        let title = find("Moros  ·  Night 17");
+        assert!(title.y < 170.);
+        if w < 700. {
+            find("‹ Runs");
+            find("Follow latest");
+            continue;
+        }
+        assert!(find("#17  Moros").x < title.x);
+        let pick = find("Picked");
+        let suggest = find("Suggested");
+        assert!(pick.y < suggest.y);
+        assert!(suggest.x < w && suggest.y < h);
+        assert!(pick.x > find("Heaven Strike").x);
+        find("Recorded advice · Recorded test build");
+        if w >= 1024. {
+            let events = find("Offers");
+            assert!(events.x > suggest.x && events.x < w);
+            assert!(events.y > find("‹ Earlier").y);
+            assert!(find("Low Magick").y < h && pick.y > h * 0.5);
+        }
+    }
+    Ok(())
+}

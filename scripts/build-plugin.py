@@ -60,7 +60,9 @@ def main():
                    check=True, cwd=ROOT)
     shutil.copy2(output / target / "release" / executable, dest / executable)
     (dest / executable).chmod(0o755)
-    for name in ("README.md", "CHANGELOG.md", "buddy-icon.png", "buddy-window.json", "buddy-theme.css"):
+    icon = "assets/buddy-icon-macos.png" if target.endswith("-apple-darwin") else "buddy-icon.png"
+    shutil.copy2(ROOT / icon, dest / "buddy-icon.png")
+    for name in ("README.md", "CHANGELOG.md", "buddy-window.json", "buddy-theme.css"):
         shutil.copy2(ROOT / name, dest)
     shutil.copy2(ROOT / "assets/caesar-dressing/CaesarDressing-Regular.ttf", dest / "buddy-heading.ttf")
     licenses = dest / "licenses"

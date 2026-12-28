@@ -1571,7 +1571,7 @@ dependencies = [
 
 [[package]]
 name = "hades2-buddy"
-version = "0.1.0-alpha.14"
+version = "0.1.0-alpha.15"
 dependencies = [
  "ab_glyph",
  "adler2",
@@ -1579,6 +1579,7 @@ dependencies = [
  "bcdec_rs",
  "buddy-net",
  "buddy-plugin-api",
+ "chrono",
  "core-text",
  "directories",
  "eframe",
