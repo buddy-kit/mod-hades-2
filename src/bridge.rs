@@ -226,7 +226,18 @@ fn run(dir: &Path, child: &mut Option<std::process::Child>, once: bool) -> Resul
     let mut tick = 0;
     let input = dir.join("buddy-offer-v1.txt");
     let mut warned = false;
+    let reveal = crate::paths::reveal_chaos();
+    let mut renewed = None::<Instant>;
     loop {
+        if renewed.is_none_or(|t| reveal && t.elapsed() >= Duration::from_secs(2)) {
+            let time = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_secs();
+            let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+            write!(tmp, "{}", if reveal { time } else { 0 })?;
+            tmp.persist(dir.join("buddy-reveal-v1.txt"))?;
+            renewed = Some(Instant::now());
+        }
         if let Some(proc) = child
             && let Some(status) = proc.try_wait()?
         {
