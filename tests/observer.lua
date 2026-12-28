@@ -8,10 +8,12 @@ local function door(name)
     return {Room={ChosenRewardType=name}, ReadyToUse=true, RewardPreviewIconIds={42}}
 end
 local hidden = false
-local game = {
+local game
+game = {
     CurrentRun={Hero={Traits={{Name="StaffSelfHitAspect"}, {Name="ApolloExCastBoon"}}, Health=80, MaxHealth=100}},
     MapState={OfferedExitDoors={door("StackUpgrade"),door("Boon")}},
     HasHeroTraitValue=function() return hidden end,
+    ManaDelta=function(n) game.CurrentRun.Hero.Mana=game.CurrentRun.Hero.Mana+n;return nil,n,nil end,
     CreateStoreButtons=noop, CloseStoreScreen=noop,
     CreateBoonLootButtons=function() return nil, "preserved" end,
     CloseUpgradeChoiceScreen=noop, DoUnlockRoomExits=noop, AttemptRerollDoor=noop,
@@ -146,8 +148,10 @@ end
 local live=readframe()
 assert(live:find("BUDDY2|5|F_Combat04|2|70|100/100|1/2",1,true),live)
 assert(live:find(",90|boon|",1,true) and live:find("ApolloWeaponBoon"),live)
+assert(select("#",game.ManaDelta(-5))==3)
 game.CloseUpgradeChoiceScreen()
 frame()
+assert(readframe():find("Spent/50"))
 assert(readframe():find("|none",1,true))
 game.CurrentHubRoom={}
 tick=tick+1

@@ -207,4 +207,145 @@ function cards.frame(run,GameState,stats,offer)
         number(#history), pick, table.concat(held, ","), offer or "none"}, "|")
 end
 
+-- Keep counters outside the save and preserve the original callback results.
+function cards.meter(current, weapons, multiplier)
+    local observed, events
+    local initial={}
+    local function enable(name)
+        local groups={DamageEnemy={'Hits','Crits','Doubles','BlastHits','EnemyHP','ArmorDamage'}, DamageHero={'Wounds','Overkill'}, Heal={'Healed'}, ManaDelta={'Spent','Gained'}}
+        for _,k in ipairs(groups[name] or {}) do initial[k]=0 end
+    end
+    -- Match the additive stack to the exact hit. Nested procs can replace the last
+    -- calculation, so unmatched samples are ignored.
+    local calculated, stack
+    local function remember(hit, ...)
+        calculated, stack = hit, multiplier()
+        return ...
+    end
+    local function collectBase(hit, source)
+        local WeaponSets = weapons()
+        if hit ~= calculated or hit.EffectName or hit.PureDamage or hit.IgnoreFutureModifiers
+            or type(stack) ~= "number" or stack < 1 or stack > 100 or not WeaponSets then return end
+        calculated = nil
+        if source == "ProjectileTorchGhostExplosion" or source == "ProjectileTorchGhostLargeExplosion" then return end
+        local function record(slot, weapons)
+            for _, name in ipairs(weapons or {}) do
+                if name == hit.SourceWeapon then
+                    local amount = hit.DamageAmount
+                    local base = amount / stack
+                    local range = hit.DistanceToAttackerSquared
+                    events[slot] = (events[slot] or 0) + amount
+                    events[slot.."Base"] = (events[slot.."Base"] or 0) + base
+                    events[slot.."Samples"] = (events[slot.."Samples"] or 0) + 1
+                    if type(range) == "number" and range >= 0 then
+                        events[slot.."Ranged"] = (events[slot.."Ranged"] or 0) + amount
+                        if range <= 430 * 430 then
+                            events[slot.."Close"] = (events[slot.."Close"] or 0) + base
+                        end
+                    end
+                    return true
+                end
+            end
+        end
+        if not record("Attack", WeaponSets.HeroPrimaryWeapons) then
+            record("Special", WeaponSets.HeroSecondaryWeapons)
+        end
+    end
+    local function enemy(_, hit)
+        if not events or observed ~= current() or hit.AttackerTable ~= observed.Hero
+            or not hit.DamageAmount or hit.DamageAmount <= 0 then return end
+        events.Hits = events.Hits + 1
+        if not hit.PureDamage and not hit.HealthProtected and hit.DamageAmount < 50 then
+            events.Below50 = (events.Below50 or 0) + 1
+            events.Floor50 = (events.Floor50 or 0) + 50 - hit.DamageAmount
+        end
+        if hit.IsCrit then events.Crits = events.Crits + 1 end
+        if hit.IsDoubleDamage then events.Doubles = events.Doubles + 1 end
+        local source = hit.SourceProjectile
+        if source == "MassiveSlamBlast" or source == "MassiveSlamBlastCast"
+            or source == "HephSprintBlast" or source == "HephLeapBlast" then
+            events.BlastHits = events.BlastHits + 1
+        else
+            collectBase(hit, source)
+        end
+    end
+    local function incoming(victim, hit)
+        if not events or observed ~= current() or victim ~= observed.Hero then return end
+        local overkill = math.max(0, hit.OverkillAmount or 0)
+        events.Overkill = events.Overkill + overkill
+        if hit.PureDamage
+            or hit.HealthProtected or not hit.DamageAmount or hit.DamageAmount <= 0 then return end
+        events.Wounds = events.Wounds + 1
+        for i = 1, 4 do
+            local key = "Shave" .. i
+            events[key] = (events[key] or 0) + math.max(0, math.min(i, hit.DamageAmount - 1) - overkill)
+        end
+    end
+    local function magick(run, before)
+        if events and observed == run and run == current() and before then
+            local delta = run.Hero.Mana - before
+            events.Spent = events.Spent + math.max(0, -delta)
+            events.Gained = events.Gained + math.max(0, delta)
+        end
+    end
+    local function afterMana(run, before, ...)
+        pcall(magick, run, before)
+        return ...
+    end
+    -- Measure applied deltas after the callback, preserving nil and multiple results.
+    local function measured(healing)
+        local function record(session, unit, hp, armor)
+            if events == session and hp and unit.Health then
+                if healing then
+                    session.Healed = session.Healed + math.max(0, unit.Health - hp)
+                else
+                    session.EnemyHP = session.EnemyHP + math.max(0, hp - unit.Health)
+                    session.ArmorDamage = session.ArmorDamage + math.max(0, armor - (unit.HealthBuffer or 0))
+                end
+            end
+        end
+        local function finish(session, unit, hp, armor, ...)
+            pcall(record, session, unit, hp, armor)
+            return ...
+        end
+        return function(fn, unit, hit, ...)
+            if events and observed == current() and type(unit) == "table" and type(hit) == "table"
+                and ((healing and unit == observed.Hero) or (not healing and hit.AttackerTable == observed.Hero)) then
+                return finish(events, unit, unit.Health, unit.HealthBuffer or 0, fn(unit, hit, ...))
+            end
+            return fn(unit, hit, ...)
+        end
+    end
+
+    local function session(run)
+        if observed~=run then
+            observed,calculated=run,nil
+            events = run and {} or nil
+            if events then for k,v in pairs(initial) do events[k]=v end end
+        end
+        return events
+    end
+    local measure=measured(false)
+    return session, {
+        CalculateDamageMultipliers=function(fn,...)
+            local _,_,_,hit=...
+            return remember(hit,fn(...))
+        end,
+        DamageEnemy=function(fn,...)
+            pcall(enemy,...)
+            return measure(fn,...)
+        end,
+        DamageHero=function(fn,...)
+            pcall(incoming,...)
+            return fn(...)
+        end,
+        Heal=measured(true),
+        ManaDelta=function(fn,...)
+            local run=current()
+            local before=run and run.Hero and run.Hero.Mana
+            return afterMana(run,before,fn(...))
+        end
+    },enable
+end
+
 return cards

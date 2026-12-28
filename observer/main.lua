@@ -21,6 +21,8 @@ local function clear()
 end
 
 local cards = dofile((_PLUGIN.plugins_mod_folder_path or "observer") .. "/details.lua")
+local session, handlers, enable=cards.meter(function() return game.CurrentRun end,
+    function() return game.WeaponSets end, function() return game.damageMultipliers end)
 local function id(value)
     if type(value) ~= "string" or not value:match("^[%w_]+$") then return "" end
     return value
@@ -49,7 +51,7 @@ local function combat(run)
     local row = table.concat({"c2", dealt, encode(run.DamageDealtByEnemiesRecord),
         encode(run.DamageTakenFromRecord), encode(run.WeaponsFiredRecord),
         stat(run.TotalDamageTaken, 10), stat(h.MaxMana), stat(h.Mana), stat(h.HealthBuffer)}, ",")
-    local events = cards.counters(h)
+    local events = cards.counters(h, session(run))
     if events then row = row .. "," .. encode(events) end
     local ok, available = pcall(game.GetHeroMaxAvailableMana)
     if ok and type(available) == "number" and h.MaxMana and available >= 0 and available <= h.MaxMana then
@@ -229,6 +231,9 @@ end
 local function install()
     local util = rom.mods["SGG_Modding-ModUtil"]
     util.once_loaded.game(function()
+        for name,handler in pairs(handlers) do
+            if type(game[name])=="function" and pcall(util.mod.Path.Wrap,name,handler) then enable(name) end
+        end
         local function hook(name, after)
             if not game[name] then return end
             util.mod.Path.Wrap(name, function(base, ...)
