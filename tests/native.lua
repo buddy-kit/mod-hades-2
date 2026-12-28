@@ -67,7 +67,7 @@ hidden=true
 sample("|none")
 CurrentRun.CurrentRoom.Store={SpawnedStoreItems={{ObjectId=9},{ObjectId=10}}}
 LootObjects={[9]={Name="ZeusUpgrade",ResourceCosts={Money=100}},[10]={Name="HermesUpgrade",ResourceCosts={Money=90,Other=1}}}
-sample("|shop|gold,115|ZeusUpgrade,,,0,100")
+sample("|shop|gold,115|ZeusUpgrade,,,0,100,info/Object/9")
 LootObjects[9].HealthCost=10
 sample("|none")
 LootObjects[9].HealthCost=nil
