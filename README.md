@@ -52,7 +52,7 @@ On a confirmed connection, the receiving device can enable **Allow overlay chang
 
 ## Development
 
-Check out [Buddy d4273f6](https://github.com/buddy-kit/buddy/commit/d4273f6ffe4551cf63d1d1ea1082d6a721785525) in a sibling folder named `Buddy`. Use stable Rust and Python 3 for packaging.
+Check out [Buddy 997ff67](https://github.com/buddy-kit/buddy/commit/997ff675316678cd570d837db1bac0751ea9384b) in a sibling folder named `Buddy`. Use stable Rust and Python 3 for packaging.
 
 ```sh
 cargo test --locked
