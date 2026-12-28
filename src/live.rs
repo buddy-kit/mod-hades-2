@@ -118,7 +118,14 @@ impl Prompt {
         if let Some(n) = o.metric("Requires")
             && let Some(element) = o.details.get("Element")
         {
-            tags.push(format!("Requires {n} {}", crate::plans::label(element)));
+            let have = o
+                .metric("Have")
+                .map(|v| format!("{v}/"))
+                .unwrap_or_default();
+            tags.push(format!(
+                "{have}{n} {} required",
+                crate::plans::label(element)
+            ));
         }
         for k in [
             "Damage",
