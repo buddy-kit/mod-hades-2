@@ -25,6 +25,42 @@ local function id(value)
     return value
 end
 
+-- Only stable identifiers and tenths of damage cross the observer boundary.
+local function combat(run)
+    local function encode(t)
+        if type(t) ~= "table" then return "" end
+        local rows = {}
+        for k, v in pairs(t) do
+            if type(k) ~= "string" or #k > 100 or id(k) == "" or type(v) ~= "number"
+                or v < 0 or v > 1e12 or #rows >= 128 then return "" end
+            rows[#rows+1] = k .. "/" .. math.floor(v * 10 + 0.5)
+        end
+        table.sort(rows)
+        return #rows == 0 and "z" or table.concat(rows, "/")
+    end
+    local dealt = encode(run.DamageDealtByHeroRecord)
+    if dealt == "" then return end
+    local h = run.Hero
+    local function stat(v, scale)
+        if type(v) ~= "number" or v < 0 or v > 1e12 then return "" end
+        return tostring(math.floor(v * (scale or 1) + 0.5))
+    end
+    local row = table.concat({"c2", dealt, encode(run.DamageDealtByEnemiesRecord),
+        encode(run.DamageTakenFromRecord), encode(run.WeaponsFiredRecord),
+        stat(run.TotalDamageTaken, 10), stat(h.MaxMana), stat(h.Mana), stat(h.HealthBuffer)}, ",")
+    if #row <= 8192 then return row end
+end
+
+-- Read the processed multiplier, including rarity and starting levels.
+local function power(data)
+    local mods = data.AddOutgoingDamageModifiers
+    local value = type(mods) == "table" and mods.ValidWeaponMultiplier
+    if type(value) == "number" and value > 1 and value <= 10 then
+        return tostring(math.floor((value-1)*1000+0.5))
+    end
+    return ""
+end
+
 local function snapshot(kind, rows, info)
     local hero, held = game.CurrentRun.Hero, {}
     for _, trait in pairs(hero.Traits or {}) do
@@ -34,11 +70,16 @@ local function snapshot(kind, rows, info)
     end
     table.sort(held)
     local hp = math.floor(hero.Health or 0) .. "/" .. math.floor(hero.MaxHealth or 0)
+    local ok, stats = pcall(combat, game.CurrentRun)
+    if ok and stats then table.insert(rows, 1, stats) end
     if info then table.insert(rows, 1, info) end
     return table.concat({kind, hp, table.concat(held, ","), table.concat(rows, "|")}, "|")
 end
 
 local function menu(screen, loot)
+    local kind = "boon"
+    if loot.Name == "WeaponUpgrade" then kind = "hammer"
+    elseif id(loot.Name):match("^StackUpgrade") then kind = "pom" end
     local rows, blocked = {}, {}
     for _, index in pairs(screen.BlockedIndexes or {}) do blocked[index] = true end
     for i, option in ipairs(loot.UpgradeOptions or {}) do
@@ -47,13 +88,11 @@ local function menu(screen, loot)
         local data = button.Data
         local name = id(data.Name or option.ItemName)
         if name == "" or option.SecondaryItemName then return end
+        local bonus = kind ~= "pom" and power(data) or ""
         rows[#rows + 1] = table.concat({name, id(data.Rarity or option.Rarity),
-            id(data.TraitToReplace or option.TraitToReplace), blocked[i] and "1" or "0"}, ",")
+            id(data.TraitToReplace or option.TraitToReplace), (option.Blocked or blocked[i]) and "1" or "0"}, ",") .. (bonus ~= "" and "," .. bonus or "")
     end
     if #rows < 2 or #rows > 8 then return end
-    local kind = "boon"
-    if loot.Name == "WeaponUpgrade" then kind = "hammer"
-    elseif id(loot.Name):match("^StackUpgrade") then kind = "pom" end
     local btn = screen.Components.RerollButton
     local rolls = game.CurrentRun.NumRerolls
     if kind == "boon" and btn and btn.OnPressedFunctionName == "AttemptPanelReroll"

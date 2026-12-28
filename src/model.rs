@@ -3,6 +3,8 @@ use serde_json::Value;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Offer {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bonus_permille: Option<u16>,
     #[serde(alias = "name")]
     pub id: String,
     #[serde(default)]
@@ -40,6 +42,8 @@ impl Screen {
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Night {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub combat: Option<crate::combat::Combat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub live: Option<crate::live::State>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -186,6 +190,7 @@ fn night(number: u32, r: &Value) -> Night {
             options: rows(&s["UpgradeChoices"])
                 .into_iter()
                 .map(|(_, o)| Offer {
+                    bonus_permille: None,
                     id: text(&o["Name"]),
                     rarity: text(&o["Rarity"]),
                     replaces: o["TraitToReplace"].as_str().map(String::from),
@@ -244,6 +249,7 @@ fn night(number: u32, r: &Value) -> Night {
     });
     Night {
         live: None,
+        combat: crate::combat::Combat::checkpoint(r),
         room_id: text(&room["Name"]),
         health,
         defiance,
@@ -288,6 +294,9 @@ pub fn profile(root: &Value) -> Profile {
                 && n.depth == h.depth
                 && n.outcome == h.outcome
             {
+                if h.combat.is_none() {
+                    h.combat.clone_from(&n.combat);
+                }
                 if h.screens.is_empty() {
                     h.screens.clone_from(&n.screens)
                 }

@@ -42,6 +42,15 @@ loot.Name="WeaponUpgrade"
 sample("|hammer|DemeterWeaponBoon,Common,,0|DemeterManaBoon,Common,,1")
 loot.Name="StackUpgrade"
 sample("|pom|DemeterWeaponBoon,Common,,0|DemeterManaBoon,Common,,1")
+CurrentRun.DamageDealtByHeroRecord={ProjectileTorchGhost=52.5}
+CurrentRun.TotalDamageTaken=9
+CurrentRun.WeaponsFiredRecord={WeaponTorch=3}
+loot.Name="DemeterUpgrade"
+c.PurchaseButton1.Data.AddOutgoingDamageModifiers={ValidWeaponMultiplier=1.3}
+sample("|c2,ProjectileTorchGhost/525,,,WeaponTorch/30,90,,,|boon|roll,2,1|DemeterWeaponBoon,Common,,0,300|DemeterManaBoon,Common,,1")
+CurrentRun.LootChoiceHistory={{UpgradeChoices={{Name="DemeterWeaponBoon",Chosen="true"}}}}
+sample("|none")
+CurrentRun.DamageDealtByHeroRecord=nil
 c.PurchaseButton1=nil
 sample("|none")
 ActiveScreens, ScreenAnchors = {}, {}

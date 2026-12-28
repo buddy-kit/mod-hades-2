@@ -36,7 +36,13 @@ fn parse(s: &str) -> Result<Update> {
     let picks = next()?.parse()?;
     let last_pick = next()?.into();
     let held = next()?;
-    let offer = next()?;
+    let raw = next()?;
+    let (combat, offer) = match raw.split_once('|') {
+        Some((stats, rest)) if stats.starts_with("c2,") => {
+            (crate::combat::Combat::parse(stats), rest)
+        }
+        _ => (None, raw),
+    };
     let mut traits: Vec<String> = held
         .split(',')
         .filter(|s| !s.is_empty())
@@ -55,9 +61,10 @@ fn parse(s: &str) -> Result<Update> {
         None
     } else {
         let (kind, rows) = offer.split_once('|').context("empty offer")?;
-        Some(bridge::parse(&format!("1|0|{kind}|{hp}|{held}|{rows}"))?)
+        Some(bridge::parse(&format!("1|0|{kind}|{hp}|{held}|{rows}"))?.0)
     };
     Ok(Update::Frame(Box::new(Night {
+        combat,
         number,
         depth: Some(depth),
         seconds,
