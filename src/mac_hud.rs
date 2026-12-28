@@ -69,12 +69,12 @@ fn visible_game(pid: i32) -> Option<Rect> {
 
 const SIZE: [f32; 2] = [324., 474.];
 
-pub fn wait(mut child: Child, data: Feed) -> Result<ExitStatus> {
+pub fn wait(mut child: Child, data: Feed, native: bool) -> Result<ExitStatus> {
     if std::env::var_os("HADES2_HEADLESS").is_some() {
         return Ok(child.wait()?);
     }
     let child = Arc::new(Mutex::new(child));
-    if let Err(e) = run(Some(child.clone()), data) {
+    if let Err(e) = run(Some(child.clone()), data, native) {
         eprintln!("HUD unavailable: {e}");
     }
     Ok(child.lock().unwrap().wait()?)
@@ -83,13 +83,13 @@ pub fn wait(mut child: Child, data: Feed) -> Result<ExitStatus> {
 pub fn preview() -> Result<()> {
     let data = Feed::default();
     if let Ok(Some((slot, p))) = crate::collector::Watch::default().poll() {
-        data.lock().unwrap().observe(slot, p.current);
+        data.lock().unwrap().observe(slot, p.current, true);
     }
-    run(None, data)
+    run(None, data, false)
 }
 
 type Game = Arc<Mutex<Child>>;
-fn run(game: Option<Game>, data: Feed) -> Result<()> {
+fn run(game: Option<Game>, data: Feed, native: bool) -> Result<()> {
     let opts = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         event_loop_builder: Some(Box::new(|builder| {
@@ -132,6 +132,7 @@ fn run(game: Option<Game>, data: Feed) -> Result<()> {
             });
             Ok(Box::new(Hud {
                 game,
+                native,
                 data,
                 start: Instant::now(),
                 position: None,
@@ -144,6 +145,7 @@ fn run(game: Option<Game>, data: Feed) -> Result<()> {
 }
 
 struct Hud {
+    native: bool,
     game: Option<Game>,
     data: Feed,
     start: Instant,
@@ -196,6 +198,10 @@ impl eframe::App for Hud {
             self.refresh = Some(Instant::now());
         }
         let data = self.data.lock().unwrap();
+        let visible = data.hud(self.native);
+        if !preview && visible.is_none() {
+            return;
+        }
         let review = data
             .review
             .is_some_and(|t| t.elapsed() < Duration::from_secs(16));
@@ -248,10 +254,8 @@ impl eframe::App for Hud {
                                 ..Default::default()
                             };
                             choices(ui, &n, &s, None);
-                        } else if let Some((_, n)) = data
-                            .stream
-                            .as_ref()
-                            .filter(|(t, _)| t.elapsed() < Duration::from_secs(2))
+                        } else if self.native
+                            && let Some(n) = visible
                         {
                             ui.label(
                                 RichText::new(format!(
@@ -266,12 +270,7 @@ impl eframe::App for Hud {
                             } else {
                                 goals(ui, n, self.build.as_ref());
                             }
-                        } else if data
-                            .linked
-                            .is_some_and(|t| t.elapsed() < Duration::from_secs(2))
-                        {
-                            ui.label(RichText::new("Bridge connected").color(MINT));
-                        } else if let Some(n) = &data.night {
+                        } else if let Some(n) = visible {
                             ui.label(
                                 RichText::new(format!("Night {}   ·   Checkpoint", n.number))
                                     .color(MUTED),
@@ -282,9 +281,6 @@ impl eframe::App for Hud {
                             } else {
                                 goals(ui, n, self.build.as_ref());
                             }
-                        } else {
-                            ui.label(RichText::new("Bridge active").color(MINT));
-                            ui.label("Waiting for a run checkpoint");
                         }
                     });
             });

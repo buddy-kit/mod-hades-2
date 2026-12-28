@@ -287,11 +287,13 @@ pub fn watch(
                         }
                         first = false;
                     }
-                    feed.lock().unwrap().observe(slot, p.current);
+                    feed.lock()
+                        .unwrap()
+                        .observe(slot, p.current, !watch.predates(start));
                 }
                 Err(_) => {
                     watch = crate::collector::Watch::default();
-                    feed.lock().unwrap().observe(0, None);
+                    feed.lock().unwrap().observe(0, None, false);
                 }
                 _ => (),
             }

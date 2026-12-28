@@ -57,7 +57,7 @@ fn main() -> Result<()> {
             #[cfg(target_os = "macos")]
             let (tx, rx) = std::sync::mpsc::sync_channel(32);
             #[cfg(target_os = "macos")]
-            let (game, _session) = native::spawn(&path, &args[3..], tx)?;
+            let (game, session) = native::spawn(&path, &args[3..], tx)?;
             #[cfg(not(target_os = "macos"))]
             let game = std::process::Command::new(path).args(&args[3..]).spawn()?;
             let feed = collector::Feed::default();
@@ -66,7 +66,7 @@ fn main() -> Result<()> {
             #[cfg(not(target_os = "macos"))]
             let recorder = peers::background(false, feed.clone());
             #[cfg(target_os = "macos")]
-            let status = mac_hud::wait(game, feed)?;
+            let status = mac_hud::wait(game, feed, session.is_some())?;
             #[cfg(not(target_os = "macos"))]
             let mut game = game;
             #[cfg(target_os = "linux")]

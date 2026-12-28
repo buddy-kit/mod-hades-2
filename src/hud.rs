@@ -168,7 +168,7 @@ fn show(feed: collector::Feed) -> Result<()> {
     let mut visible = false;
     let mut previous = None;
     loop {
-        let next = feed.lock().unwrap().night.as_ref().and_then(targets);
+        let next = feed.lock().unwrap().checkpoint().and_then(targets);
         if let Some(lines) = next {
             if previous.as_ref().is_none_or(|(s, _)| s != &lines) {
                 let pixels = render(&lines)?;
