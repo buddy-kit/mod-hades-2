@@ -246,6 +246,24 @@ impl App {
             });
         let shelf = self.tab == Tab::Builds
             || (self.tab == Tab::History && !self.connections.recording_selected());
+        if self.tab == Tab::History
+            && self.connections.recording_selected()
+            && ctx.content_rect().width() >= 920.
+        {
+            SidePanel::left("run-events")
+                .exact_width((ctx.content_rect().width() * 0.255).clamp(245., 330.))
+                .resizable(false)
+                .frame(
+                    Frame::new()
+                        .fill(Color32::from_rgb(21, 20, 40))
+                        .inner_margin(10.),
+                )
+                .show(ctx, |ui| {
+                    ui.label(RichText::new("Events").font(heading(22.)).color(GOLD));
+                    line(ui);
+                    self.connections.events(ui, &mut self.screen);
+                });
+        }
         if shelf && !small {
             let width = (ctx.content_rect().width() * 0.247).clamp(198., 290.);
             SidePanel::left("shelf")
