@@ -175,11 +175,22 @@ impl Decision {
                 let (points, reason) = if self.kind == Kind::Door
                     || (self.kind == Kind::Shop
                         && (o.id.ends_with("Upgrade")
+                            || o.id == "StoreRewardRandomStack"
                             || o.metric("Well") == Some(1)
                             || o.id.contains("Drop")
                             || o.id.starts_with("StackUpgrade")))
                 {
-                    self.door(p, &o.id, defiance)?
+                    let mut rewards = std::iter::once(&o.id)
+                        .chain(
+                            ["Extra2", "Extra3", "Extra4"]
+                                .iter()
+                                .filter_map(|k| o.details.get(*k)),
+                        )
+                        .filter_map(|id| self.door(p, id, defiance))
+                        .collect::<Vec<_>>();
+                    rewards.sort_by_key(|r| r.0);
+                    let (score, why) = rewards.pop()?;
+                    (score + rewards.iter().map(|r| r.0 / 3).sum::<i32>(), why)
                 } else {
                     let goal = self.boon(p, o);
                     match (goal, impacts.get(i).filter(|v| v.points > 0)) {
@@ -332,6 +343,29 @@ impl Decision {
                     format!("Recover health before the next fight. You have {hp}/{max} HP."),
                 )
             });
+        }
+        match id {
+            "StoreRewardRandomStack" if satisfied(held, p.goals[0].1) => {
+                return Some((32, "A random upgrade could improve your core boon.".into()));
+            }
+            "Shop" if self.gold.is_some_and(|v| v >= 150) => {
+                return Some((
+                    65,
+                    format!("Spend up to {} gold in the next shop.", self.gold?),
+                ));
+            }
+            "RoomMoneyTripleDrop" => {
+                return Some((45, "Build a reserve for a costly purchase.".into()));
+            }
+            "Story" => return Some((43, "Look for help in the character encounter.".into())),
+            "SpellDrop" => return Some((29, "Add or improve your Hex.".into())),
+            "TrialUpgrade"
+                if self.health.is_some_and(|[h, m]| h > m / 2)
+                    && defiance.is_some_and(|[l, _]| l > 0) =>
+            {
+                return Some((38, "You have reserves to weather a Chaos curse.".into()));
+            }
+            _ => (),
         }
         if id.starts_with("MaxManaDrop") {
             return Some(if has(held, "ManaToHealthBoon") {

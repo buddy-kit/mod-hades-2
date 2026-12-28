@@ -71,7 +71,7 @@ pub fn parse(line: &str) -> Result<(crate::live::Prompt, Option<crate::combat::C
                 lives = Some([left.parse()?, max.parse()?]);
                 continue;
             }
-            ["gold", n] if kind == Kind::Shop && gold.is_none() => {
+            ["gold", n] if matches!(kind, Kind::Shop | Kind::Door) && gold.is_none() => {
                 gold = Some(n.parse()?);
                 continue;
             }

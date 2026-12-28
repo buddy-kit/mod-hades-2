@@ -130,6 +130,11 @@ impl Prompt {
         if o.metric("Revealed") == Some(1) {
             tags.push("Chaos reveal".into());
         }
+        for key in ["Extra2", "Extra3", "Extra4"] {
+            if let Some(extra) = o.details.get(key) {
+                tags.push(format!("+ {}", crate::plans::label(extra)))
+            }
+        }
         if !o.rarity.is_empty() {
             tags.push(o.rarity.clone());
         }

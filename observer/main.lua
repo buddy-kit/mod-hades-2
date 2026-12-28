@@ -157,7 +157,10 @@ local function doors()
         if stamp and os and os.time then reveal = math.abs(os.time()-stamp)<6 end
     end
     local rows=cards.exits(game.CurrentRun,game.MapState,game.HasHeroTraitValue,game.GetLocation,reveal)
-    if rows then return snapshot("door",rows) end
+    if rows then
+        local gold=game.GetResourceAmount and game.GetResourceAmount("Money")
+        return snapshot("door",rows,gold and "gold,"..math.floor(gold))
+    end
 end
 
 local function refresh()

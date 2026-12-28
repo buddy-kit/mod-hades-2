@@ -147,3 +147,7 @@ assert(not cards.exits(r,map,masked,loc,false))
 local rows=cards.exits(r,map,masked,loc,true)
 assert(rows[1]:find("ClockworkCountdown3") and rows[2]:find("ZeusUpgrade"))
 assert(rows[1]:find("X/9999900") and rows[2]:find("Revealed/1"))
+
+local cage={ReadyToUse=true,RewardPreviewIconIds={5,6},Room={CageRewards={{RewardType="StackUpgrade"},{RewardType="Boon",ForceLootName="HeraUpgrade"}}}}
+local doors=cards.exits(r,{OfferedExitDoors={cage}},function() return false end,loc,false)
+assert(doors[1]=="StackUpgrade,,,0,,info/Extra2/HeraUpgrade")

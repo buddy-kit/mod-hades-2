@@ -61,7 +61,11 @@ fn parse(s: &str) -> Result<Update> {
         None
     } else {
         let (kind, rows) = offer.split_once('|').context("empty offer")?;
-        Some(bridge::parse(&format!("1|0|{kind}|{hp}|{held}|{rows}"))?.0)
+        let mut p = bridge::parse(&format!("1|0|{kind}|{hp}|{held}|{rows}"))?.0;
+        if p.decision.kind == crate::advisor::Kind::Door {
+            p.decision.gold = gold
+        }
+        Some(p)
     };
     Ok(Update::Frame(Box::new(Night {
         combat,

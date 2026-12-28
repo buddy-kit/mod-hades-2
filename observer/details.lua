@@ -154,17 +154,34 @@ function cards.exits(run,map,has,get,reveal)
             local reward,meta = "Hidden",{}
             if door.Name == "SecretDoor" then
                 reward="TrialUpgrade"
-            elseif room and not (room.NextRoomSet or room.CageRewards) then
+            elseif room and not room.NextRoomSet then
                 local preview=key(room.RewardPreviewOverride)
                 local visible=not (room.HideRewardPreview or door.HideRewardPreview)
-                    and door.RewardPreviewIconIds and #door.RewardPreviewIconIds==1
-                if hidden or visible then
+                    and ((door.RewardPreviewIconIds and #door.RewardPreviewIconIds>0)
+                        or (door.RewardPreviewAnimName and door.RewardPreviewAnimName~="ChaosPreview"))
+                if hidden or (visible and door.RewardPreviewAnimName~='ChaosPreview') then
                     if preview and preview:match("^ClockworkCountdown%d+$") then
                         reward=preview
-                    elseif not room.RewardPreviewOverride or hidden then
-                        reward=key(room.ChosenRewardType)
-                        if reward=="Boon" then reward=key(room.ForceLootName) end
-                        if not reward or reward=="Devotion" then reward="Hidden" end
+                    elseif not room.RewardPreviewOverride then
+                        local function resolve(typeId,loot)
+                            if typeId=="Boon" then return key(loot) end
+                            return key(typeId)
+                        end
+                        if room.CageRewards then
+                            for i,r in ipairs(room.CageRewards) do
+                                local v=resolve(r.RewardType,r.ForceLootName)
+                                if i==1 then reward=v elseif i<=4 then put(meta,"Extra"..i,v) end
+                            end
+                        elseif room.ChosenRewardType=="Devotion" then
+                            local e=room.Encounter or {}
+                            reward=key(e.LootAName)
+                            put(meta,"Extra2",e.LootBName)
+                        else
+                            reward=resolve(room.ChosenRewardType,room.ForceLootName)
+                            if not reward and door.RewardPreviewAnimName=="StoryPreview" then reward="Story" end
+                            if not reward and door.RewardPreviewAnimName=="ShopPreview" then reward="Shop" end
+                        end
+                        if not reward then reward="Hidden" end
                     end
                     if hidden then put(meta,"Revealed",1) end
                 end
