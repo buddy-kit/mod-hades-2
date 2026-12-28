@@ -148,3 +148,34 @@ fn chronicle_defaults_to_recordings_and_keeps_game_history_opt_in() -> anyhow::R
     assert_eq!(c.active.as_ref(), Some(&live));
     Ok(())
 }
+
+#[test]
+fn current_save_can_only_fill_the_same_checkpoint() {
+    let n = Night {
+        number: 8,
+        revision: 7,
+        weapon: "WeaponTorch".into(),
+        seconds: Some(106),
+        depth: Some(6),
+        outcome: "Checkpoint".into(),
+        ..Default::default()
+    };
+    let mut live = Night {
+        aspect: "TorchDetonateAspect".into(),
+        health: Some([85, 85]),
+        ..n.clone()
+    };
+    assert!(matching_checkpoint(&n, &live));
+    live.seconds = Some(107);
+    assert!(!matching_checkpoint(&n, &live));
+    live.seconds = n.seconds;
+    live.depth = Some(7);
+    assert!(!matching_checkpoint(&n, &live));
+    live.depth = n.depth;
+    live.screens.push(crate::model::Screen {
+        room: n.depth,
+        giver: "DemeterUpgrade".into(),
+        options: vec![],
+    });
+    assert!(!matching_checkpoint(&n, &live));
+}

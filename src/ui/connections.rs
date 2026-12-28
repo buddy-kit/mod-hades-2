@@ -442,7 +442,12 @@ impl Connections {
             self.frames.clear();
         }
     }
-    pub fn source(&mut self, ui: &mut Ui, screen: &mut usize) -> Option<Night> {
+    pub fn source(
+        &mut self,
+        ui: &mut Ui,
+        screen: &mut usize,
+        current: Option<&Night>,
+    ) -> Option<Night> {
         self.scan();
         let remote = self.remote();
         if remote && self.entries.is_empty() {
@@ -563,9 +568,35 @@ impl Connections {
                 *screen = self.frames[i].screens.len().saturating_sub(1);
             }
         });
-        self.frames.get(i).cloned()
+        let n = self.frames.get(i)?;
+        // An older recorder can omit fields present in the same local checkpoint.
+        if self.cursor.is_none()
+            && active.extension().is_some_and(|x| x == "jsonl")
+            && paths::data().is_ok_and(|root| {
+                active.parent() == Some(recordings::library(&root).originals.as_path())
+            })
+            && let Some(live) = current.filter(|live| matching_checkpoint(n, live))
+        {
+            return Some(live.clone());
+        }
+        Some(n.clone())
     }
 }
 
+fn matching_checkpoint(row: &Night, save: &Night) -> bool {
+    row.number == save.number
+        && row.revision == save.revision
+        && !row.weapon.is_empty()
+        && row.weapon == save.weapon
+        && row.seconds.is_some()
+        && row.seconds == save.seconds
+        && row.depth.is_some()
+        && row.depth == save.depth
+        && row.route == save.route
+        && row.outcome == "Checkpoint"
+        && row.outcome == save.outcome
+        && row.screens == save.screens
+        && (row.aspect.is_empty() || row.aspect == save.aspect)
+}
 #[cfg(test)]
 mod tests;

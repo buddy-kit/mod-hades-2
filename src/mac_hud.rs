@@ -274,6 +274,19 @@ fn goals(ui: &mut Ui, n: &Night, build: Option<&builds::Build>) {
     };
     builds::run(plan, build, |p| {
         ui.label(RichText::new(p.name).font(heading(19.)).color(MINT));
+        if let (Some([hp, max]), Some([left, total])) = (n.health, n.defiance) {
+            ui.label(
+                RichText::new(format!(
+                    "HP {hp}/{max}    ·    Death Defiance {left}/{total}"
+                ))
+                .size(15.)
+                .color(if left == 0 || hp <= max / 3 {
+                    GOLD
+                } else {
+                    IVORY
+                }),
+            );
+        }
         if let Some(g) = &n.reward {
             ui.label(format!("Room reward  ·  {g}"));
         } else if let Some(pool) = &n.next_pool {
