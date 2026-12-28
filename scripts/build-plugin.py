@@ -53,15 +53,13 @@ def main():
     executable = meta["entrypoints"][target]
     dest = args.stage.resolve()
     dest.mkdir(parents=True, exist_ok=True)
+    if any(dest.iterdir()):
+        raise SystemExit("Use an empty stage directory to avoid shipping stale files")
     output = ROOT / os.environ.get("CARGO_TARGET_DIR", "target")
     subprocess.run(["cargo", "build", "--locked", "--release", "--target", target],
                    check=True, cwd=ROOT)
     shutil.copy2(output / target / "release" / executable, dest / executable)
     (dest / executable).chmod(0o755)
-    if target.endswith("-apple-darwin"):
-        arch = "arm64" if target.startswith("aarch64") else "x86_64"
-        subprocess.run(["swiftc", "-parse-as-library", "-O", "-target", arch + "-apple-macosx14.0",
-                        ROOT / "macos/Vision.swift", "-o", dest / "hades2-vision"], check=True)
     for name in ("README.md", "CHANGELOG.md", "buddy-icon.png", "buddy-window.json", "buddy-theme.css"):
         shutil.copy2(ROOT / name, dest)
     shutil.copy2(ROOT / "assets/caesar-dressing/CaesarDressing-Regular.ttf", dest / "buddy-heading.ttf")

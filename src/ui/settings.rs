@@ -368,11 +368,9 @@ impl Settings {
 }
 impl App {
     fn game_settings(&mut self, ui: &mut Ui) {
-        group(ui, "In-game overlay");
-        #[cfg(target_os = "macos")]
-        self.overlay(ui);
         #[cfg(target_os = "linux")]
         if let Ok(exe) = std::env::current_exe() {
+            group(ui, "In-game overlay");
             note(
                 ui,
                 "Show two checkpoint goals on SteamOS. Add the wrapper to Hades II launch options and keep any existing options. Exact offers need the optional observer.",

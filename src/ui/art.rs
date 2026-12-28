@@ -48,9 +48,7 @@ fn definitions(local: Option<&'static [u8]>) -> FontDefinitions {
     f
 }
 pub fn setup(ctx: &Context) {
-    ctx.set_fonts(definitions(
-        crate::fonts::body().map(|font| font.bytes.as_slice()),
-    ));
+    ctx.set_fonts(definitions(crate::fonts::body()));
     ctx.style_mut(|s| {
         s.visuals = Visuals::dark();
         s.visuals.override_text_color = Some(IVORY);

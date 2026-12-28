@@ -45,7 +45,7 @@ fn render(text: &[String; 3]) -> Result<Vec<u8>> {
     let fallback = FontRef::try_from_slice(crate::fonts::BOLD)?;
     let display = FontRef::try_from_slice(crate::fonts::DISPLAY)?;
     let body = crate::fonts::body()
-        .and_then(|f| FontRef::try_from_slice(&f.bytes).ok())
+        .and_then(|f| FontRef::try_from_slice(f).ok())
         .unwrap_or_else(|| fallback.clone());
     let mut pixels = [35, 17, 15, 255].repeat(W as usize * H as usize);
     for y in 0..H as usize {
