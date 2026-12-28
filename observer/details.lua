@@ -19,10 +19,10 @@ end
 
 local fields = {"Damage", "TooltipDamage", "TooltipDamageBonus", "DamageBonus",
     "Amount", "HealAmount", "Cooldown", "Interval", "Fuse", "ManaCost", "TooltipCost",
-    "Duration", "StrikeChance", "MaxStrikes", "EchoThreshold", "Health", "Multiplier"}
+    "Duration", "StrikeChance", "MaxStrikes", "EchoThreshold", "Health", "Multiplier", "Mana", "ManaCostAddition", "Bounces", "TooltipFloor"}
 
 local function effects(t, data)
-    local extracted = data.ExtractData or {}
+    local extracted = type(data.ExtractData)=="table" and data.ExtractData or {}
     local count = 0
     for _, k in ipairs(fields) do
         local v = extracted[k] or data[k]
@@ -62,11 +62,11 @@ function cards.offer(run, button, opt, loot, kind)
     if upgrades > 0 then put(t,"Rarify",upgrades) end
     if level and level > 0 then put(t, "Level", level) end
     local req = data.ActivationRequirements and data.ActivationRequirements[1]
-    if req then
+    if req and (not req.Comparison or req.Comparison==">=") then
         put(t,"Requires",req.Value)
         local element = req.Path and req.Path[#req.Path]
         put(t,"Element",element)
-        if element and run.Hero.Elements then put(t,"Have",run.Hero.Elements[element]) end
+        if element and run.Hero.Elements and req.Path[#req.Path-1]=="Elements" then put(t,"Have",run.Hero.Elements[element] or 0) end
     end
     effects(t, data)
     return name, suffix(t)

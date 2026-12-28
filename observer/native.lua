@@ -52,6 +52,10 @@ local function enemy(_, hit)
     if not events or observed ~= CurrentRun or hit.AttackerTable ~= observed.Hero
         or not hit.DamageAmount or hit.DamageAmount <= 0 then return end
     events.Hits = events.Hits + 1
+    if not hit.PureDamage and not hit.HealthProtected and hit.DamageAmount < 50 then
+        events.Below50 = (events.Below50 or 0) + 1
+        events.Floor50 = (events.Floor50 or 0) + 50 - hit.DamageAmount
+    end
     if hit.IsCrit then events.Crits = events.Crits + 1 end
     if hit.IsDoubleDamage then events.Doubles = events.Doubles + 1 end
     local source = hit.SourceProjectile

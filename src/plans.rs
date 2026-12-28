@@ -758,6 +758,7 @@ pub fn label(id: &str) -> String {
 
         "TrialUpgrade" => "Chaos",
         "TemporaryImprovedSecondaryTrait" => "Chimaera Jerky",
+        "FocusLightningBoon" => "Static Shock",
         "ElementalDamageFloorBoon" => "Air Quality",
         "EchoDoubleLevelBoon" => "Pom Pom Pom",
         "HadesManaUrnBoon" => "Cinerary Circle",

@@ -17,6 +17,9 @@ type Shares = std::collections::BTreeMap<&'static str, f64>;
 
 fn shares(counts: &Counts) -> Shares {
     let total: f64 = counts.values().sum();
+    if total <= 0. {
+        return Shares::new();
+    }
     breakdown(counts)
         .into_iter()
         .map(|(k, n)| (k, n / total))
@@ -62,7 +65,7 @@ pub fn assess(
     let model = Model {
         run,
         full: shares(&run.dealt),
-        recent: recent.map(shares),
+        recent: recent.map(shares).filter(|m| !m.is_empty()),
         risk,
     };
     d.options
@@ -78,6 +81,12 @@ impl Model<'_> {
         self.recent
             .as_ref()
             .map_or(full, |counts| 0.7 * sum(counts) + 0.3 * full)
+    }
+    fn starved(&self) -> bool {
+        self.run
+            .mana
+            .zip(self.run.available_mana.or(self.run.max_mana))
+            .is_some_and(|(m, max)| max > 0 && m <= max / 4)
     }
     fn row(&self, d: &Decision, o: &Offer) -> Option<Impact> {
         if o.blocked {
@@ -150,6 +159,9 @@ impl Model<'_> {
             let (name, f) = match id {
                 "ZeusWeaponBoon" | "ZeusSpecialBoon" => ("Blitz", self.weight(&["Blitz"])),
                 "HephaestusWeaponBoon" | "HephaestusSpecialBoon" => ("blasts", blasts),
+                "FocusLightningBoon" => ("Static Shock", self.weight(&["Static Shock"])),
+                "OmegaDelayedDamageBoon" => ("Cut Above", self.weight(&["Cut Above"])),
+                "HadesManaUrnBoon" => ("Cinerary Circle", self.weight(&["Cinerary Circle"])),
                 "SupportingFireBoon" => ("arrows", self.weight(&["Supporting Fire"])),
                 "ZeusManaBoltBoon" => ("Power Surge", self.weight(&["Power Surge"])),
                 _ => match slot? {
@@ -159,12 +171,34 @@ impl Model<'_> {
                     _ => return None,
                 },
             };
-            return affinity(name, f);
+            let mut effect = affinity(name, f)?;
+            if let Some(level) = o.metric("Previous") {
+                effect.points -= level.saturating_sub(1).min(5) as i32 * 4;
+                effect.reason.push_str(&format!(" Currently Lv.{level}."));
+            }
+            return Some(effect);
         }
         if held(id) {
             return None;
         }
         match id {
+            "ElementalDamageFloorBoon" => {
+                let need = o.metric("Requires")?;
+                let have = o.metric("Have")?;
+                if have < need {
+                    return impact(0, "Inactive".into(), "Needs more Air.".into());
+                }
+                let hits = event("Below50")?;
+                let gain = event("Floor50")?;
+                if hits < 5. || o.metric("TooltipFloor").is_some_and(|v| v != 50000) {
+                    return None;
+                }
+                return impact(
+                    25 + (gain / self.run.total().max(300.) * 230.).min(80.) as i32,
+                    format!("{hits:.0} hits below 50"),
+                    format!("At most {gain:.0} more damage on sampled hits before caps."),
+                );
+            }
             "ManaToHealthBoon" => {
                 let max = self.run.max_mana.filter(|m| *m > 0)?;
                 let hp = (f64::from(max) * (0.20 + 0.05 * f64::from(tier))).round() as i32;
@@ -305,6 +339,44 @@ impl Model<'_> {
                     ),
                 )
             }
+            "FocusLightningBoon" => {
+                let cost = o.metric("TooltipCost").unwrap_or(50000) / 1000;
+                let usable = self.run.available_mana.or(self.run.max_mana)?;
+                let hits = event("AttackSamples").unwrap_or_default()
+                    + event("SpecialSamples").unwrap_or_default();
+                if hits < 5. || usable < cost {
+                    return None;
+                }
+                let remaining = usable - cost;
+                let tax = if remaining < 25 { 35 } else { 0 };
+                impact(
+                    (25 + hits.min(60.) as i32 - tax).max(0),
+                    format!("Prime {cost} · {remaining} usable"),
+                    format!("{hits:.0} sampled weapon hits can trigger lightning."),
+                )
+            }
+            "OmegaDelayedDamageBoon" => {
+                let mut v = affinity("Ω weapon hits", self.weight(&["Ω Attack", "Ω Special"]))?;
+                v.detail.push_str(" · extra Magick");
+                if self.starved() {
+                    v.points /= 2
+                }
+                Some(v)
+            }
+            "HadesManaUrnBoon" => {
+                let spent = event("Spent").filter(|v| *v > 0.)?;
+                let count = o.metric("Mana").filter(|n| *n > 0).map(|m| {
+                    format!(
+                        "Up to {:.0} triggers at that pace",
+                        (spent * 1000. / f64::from(m)).floor()
+                    )
+                });
+                impact(
+                    22 + (spent / 6.).min(55.) as i32,
+                    count.unwrap_or_else(|| "Urns on spend".into()),
+                    format!("{spent:.0} Magick spent this session."),
+                )
+            }
             "ZeusManaBoltBoon" if event("Spent").is_some_and(|n| n > 0.) => {
                 let spent = event("Spent")?;
                 impact(
@@ -323,15 +395,18 @@ impl Model<'_> {
             ),
             _ => match slot? {
                 "Mana"
-                    if self
-                        .run
-                        .mana
-                        .zip(self.run.available_mana.or(self.run.max_mana))
-                        .is_some_and(|(m, max)| max > 0 && m <= max / 4) =>
+                    if self.starved()
+                        || event("Spent")
+                            .zip(event("Gained"))
+                            .is_some_and(|(s, g)| s >= 100. && s > g * 1.25) =>
                 {
+                    let detail = event("Spent").zip(event("Gained")).map_or_else(
+                        || "Low Magick".into(),
+                        |(s, g)| format!("{s:.0} spent · {g:.0} regained"),
+                    );
                     impact(
-                        64,
-                        "Low Magick".into(),
+                        if self.starved() { 68 } else { 43 },
+                        detail,
                         "Regain Magick to sustain Ω moves.".into(),
                     )
                 }
