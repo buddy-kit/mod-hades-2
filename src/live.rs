@@ -56,6 +56,12 @@ impl Prompt {
     pub fn message(&self) -> String {
         if let Some(a) = &self.best {
             let mut message = format!("{}   /   {}\n{}", self.build, a.title, a.reason);
+            if matches!(self.decision.kind, Kind::Shop | Kind::Door) {
+                let info = self.row_detail(a.index, false);
+                if !info.is_empty() {
+                    message.push_str(&format!("\n{info}"));
+                }
+            }
             for (row, value) in self.decision.options.iter().zip(&self.estimates).take(4) {
                 if !value.is_empty() {
                     let line = format!("\n{} · {value}", crate::plans::label(&row.id));
@@ -93,10 +99,37 @@ impl Prompt {
     pub fn detail(&self, i: usize) -> String {
         self.row_detail(i, true)
     }
+    fn direction(&self, index: usize) -> Option<String> {
+        let options = &self.decision.options;
+        let mut words = vec![];
+        for (axis, lo, hi) in [("Y", "Upper", "Lower"), ("X", "Left", "Right")] {
+            let coords: Vec<_> = options.iter().filter_map(|o| o.metric(axis)).collect();
+            let min = *coords.iter().min()?;
+            let max = *coords.iter().max()?;
+            if max - min < 80 {
+                continue;
+            }
+            let here = options.get(index)?.metric(axis)?;
+            let pos = u64::from(here - min) * 3;
+            let span = u64::from(max - min);
+            if pos < span {
+                words.push(lo)
+            } else if pos > span * 2 {
+                words.push(hi)
+            }
+        }
+        (!words.is_empty()).then(|| words.join(" "))
+    }
     pub fn row_detail(&self, i: usize, show_pick: bool) -> String {
         let d = &self.decision;
         let o = &d.options[i];
         let mut tags = vec![];
+        if let Some(dir) = self.direction(i) {
+            tags.push(dir)
+        }
+        if o.metric("Revealed") == Some(1) {
+            tags.push("Chaos reveal".into());
+        }
         if !o.rarity.is_empty() {
             tags.push(o.rarity.clone());
         }

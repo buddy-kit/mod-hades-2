@@ -375,20 +375,6 @@ impl App {
     fn game_settings(&mut self, ui: &mut Ui) {
         if let Ok(exe) = std::env::current_exe() {
             group(ui, "In-game overlay");
-            let reveal = crate::paths::reveal_chaos();
-            if self
-                .settings
-                .action(ui, "Reveal Chaos exits", if reveal { "On" } else { "Off" })
-            {
-                self.status = match crate::paths::set_reveal(!reveal) {
-                    Ok(()) => "Exit preference saved for the next game launch.".into(),
-                    Err(e) => format!("Could not save exit preference · {e}"),
-                };
-            }
-            note(
-                ui,
-                "Revealed rewards can appear in shared recordings. Takes effect on next launch.",
-            );
             #[cfg(target_os = "linux")]
             note(
                 ui,
@@ -442,6 +428,20 @@ impl App {
         ) {
             self.settings.paths = !self.settings.paths;
         }
+        let reveal = crate::paths::reveal_chaos();
+        if self
+            .settings
+            .action(ui, "Reveal Chaos exits", if reveal { "On" } else { "Off" })
+        {
+            self.status = match crate::paths::set_reveal(!reveal) {
+                Ok(()) => "Exit preference saved for the next game launch.".into(),
+                Err(e) => format!("Could not save exit preference · {e}"),
+            };
+        }
+        note(
+            ui,
+            "Revealed rewards can appear in shared recordings. Takes effect on next launch.",
+        );
         if self.settings.paths {
             note(
                 ui,

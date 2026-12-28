@@ -270,6 +270,16 @@ fn run(dir: &Path, child: &mut Option<std::process::Child>, once: bool) -> Resul
 mod tests {
     use super::*;
     #[test]
+    fn relative_exit_locations_and_invalid_metadata() {
+        let (p, _) =
+            parse("1|2|door|70/80||A,,,0,,info/X/400/Y/500|B,,,0,15,info/X/900/Y/100/Revealed/1")
+                .unwrap();
+        assert!(p.row_detail(0, false).contains("Lower Left"));
+        assert!(p.row_detail(1, false).contains("Upper Right"));
+        assert!(p.row_detail(1, false).contains("15 HP"));
+        assert!(parse("1|2|door|70/80||A,,,0,,info/X/0/X/2").is_err());
+    }
+    #[test]
     fn bridge_matches_only_explicit_aspect() {
         let line =
             "1|7|door|78/100|StaffSelfHitAspect,ApolloExCastBoon|StackUpgrade,,,0|ZeusUpgrade,,,0";
