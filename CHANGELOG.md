@@ -4,6 +4,9 @@
 
 ### Changed
 
+- Desktop + In-game — Match Mac events to the room and pick history. Launching to the title screen alone no longer records a pre-existing checkpoint.
+- In-game — Consider a second Hammer when another build target is available. Weigh healing against remaining health and price, and recommend restoring a missing Death Defiance when the Mac game reports a charge available to buy.
+
 - Desktop — Chronicle opens on Buddy recordings. Choose Game save history to see nights from the local save separately.
 
 - Desktop — The Mac plugin runs as a single native executable and reads Hades II checkpoints directly.
