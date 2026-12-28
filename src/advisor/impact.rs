@@ -178,6 +178,53 @@ impl Model<'_> {
             }
             return Some(effect);
         }
+        if let Some(curse) = o.details.get("Curse") {
+            let omega = self.weight(&["Ω Attack", "Ω Special"]);
+            let benefit = match id {
+                "ChaosWeaponBlessing" => attack,
+                "ChaosSpecialBlessing" => special,
+                "ChaosCastBlessing" => cast,
+                "ChaosOmegaDamageBlessing" | "ChaosExSpeedBlessing" => omega,
+                "ChaosHealthBlessing" | "ChaosDoorHealBlessing" | "ChaosLastStandBlessing" => {
+                    0.35 + f64::from(self.risk) / 125.
+                }
+                "ChaosManaOverTimeBlessing" | "ChaosManaCostBlessing" | "ChaosManaBlessing"
+                    if self.starved() =>
+                {
+                    0.65
+                }
+                "ChaosRarityBlessing" => 0.4,
+                _ => 0.12,
+            };
+            let pain = match curse.as_str() {
+                "ChaosPrimaryAttackCurse" => attack,
+                "ChaosSecondaryAttackCurse" => special,
+                "ChaosExAttackCurse" => omega,
+                "ChaosCastCurse" => cast,
+                "ChaosHealthCurse" | "ChaosDamageCurse" | "ChaosDeathWeaponCurse"
+                    if self.risk > 30 =>
+                {
+                    1.
+                }
+                "ChaosManaFocusCurse" if self.starved() => 0.75,
+                _ => 0.15,
+            };
+            let turns = o.metric("Turns").unwrap_or(3).min(10);
+            let penalty = (pain * 18. * f64::from(turns)) as i32;
+            return impact(
+                (28 + (benefit * 90.) as i32 - penalty).max(0),
+                if penalty >= 25 {
+                    "High curse cost"
+                } else {
+                    "Delayed benefit"
+                }
+                .into(),
+                format!(
+                    "Weighs your damage and reserves against {}.",
+                    crate::plans::label(curse)
+                ),
+            );
+        }
         if held(id) {
             return None;
         }
@@ -203,6 +250,24 @@ impl Model<'_> {
                 let max = self.run.max_mana.filter(|m| *m > 0)?;
                 let hp = (f64::from(max) * (0.20 + 0.05 * f64::from(tier))).round() as i32;
                 return protect(20 + hp.min(50), format!("~+{hp} max HP"));
+            }
+            "HadesLifestealBoon" => return protect(40, "Limited healing from damage".into()),
+            "HadesChronosDebuffBoon" => return protect(45, "Final boss protection".into()),
+            "DiminishingDodgeBoon" => return protect(35, "Dodge fades over time".into()),
+            "DiminishingHealthAndManaBoon" => return protect(42, "Temporary HP and Magick".into()),
+            "HadesPreDamageBoon" => {
+                return impact(
+                    55,
+                    "Enemy opening damage".into(),
+                    "Shorten the next fights.".into(),
+                );
+            }
+            "EchoDoubleLevelBoon" if !d.held.is_empty() => {
+                return impact(
+                    44,
+                    "Random target".into(),
+                    "Upgrade an existing boon. Target is uncertain.".into(),
+                );
             }
             "HeavyArmorBoon" => return protect(52, format!("+{} Armor", 50 + 25 * tier)),
             "ArmorBoon" => return protect(36, format!("+{} Armor/room · Prime 30", 10 + 5 * tier)),
