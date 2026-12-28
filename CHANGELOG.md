@@ -13,6 +13,9 @@
 
 ### Added
 
+- In-game — See live boon, Pom, Hammer, shop and exit choices on Mac. Buddy reads a temporary script copy at launch and leaves the Steam installation intact.
+- Desktop — Review event-time advice, gold, rerolls and Death Defiance changes from the Mac Bridge in local and shared recordings.
+
 - Desktop + In-game — See saved health and Death Defiance charges. Chronicle also shows charges used in the room when recorded.
 
 - In-game — Follow build and Hammer targets in a click-through Mac overlay and review the last recorded boon selection with local artwork.

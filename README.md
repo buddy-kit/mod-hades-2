@@ -1,6 +1,6 @@
 # Hades II for Buddy
 
-Unofficial test plugin for **Buddy** with the shared networking service. Plan a build and review local nights on macOS and SteamOS. All scoring and checkpoint decoding run locally in Rust. No account, external game SDK or game modification is required.
+Unofficial test plugin for **Buddy** with the shared networking service. Plan a build and review local nights on macOS and SteamOS. Scoring, stream decoding and checkpoint parsing run locally in Rust. No account or external game SDK is required.
 
 ## Try it
 
@@ -12,7 +12,7 @@ With a compatible Buddy desktop build installed, unpack the matching local test 
 
 Use the bumpers to reach Settings and triggers to cycle sections. D-pad up/down moves between rows, left/right adjusts a value, confirm activates the selected row and back returns to Builds. Each section remembers its row while the plugin is open. Focus the pairing code field and use the controller keyboard to type. With a physical keyboard use Page Up/Page Down, arrows and Enter.
 
-On native macOS the Bridge records checkpoints while the desktop plugin provides planning and playback. Checkpoints refresh while the plugin is open. They do not prove which menu or exits are currently visible. The planner supports manual door comparisons. The [optional SteamOS observer](observer/README.md) can supply visible choices to the same engine for experimental in-game hints. No game inputs are sent.
+On macOS the Steam wrapper reads game events from a small Lua observer and combines them with matching checkpoints. Only the Bridge records during managed play. The desktop plugin provides planning and playback. The [optional SteamOS observer](observer/README.md) can supply visible choices to the same engine for experimental in-game hints. No game inputs are sent.
 
 ## Make your own path
 
@@ -40,7 +40,9 @@ In **Settings → Hades II** choose **Copy launch command** and paste it into th
 "/Applications/Buddy.app/Contents/MacOS/buddy" --bridge --game hades2 -- %command%
 ```
 
-The Mac panel follows the focused game window and passes clicks through. Build goals use the equipped Aspect, held traits and saved room reward. Hammer priorities and other targets are conditional. New recorded choices appear briefly after a save, with the most recent pick retained below the goals. The next reward pool and saved exits can be incomplete. Pending offers and exact door comparisons require a live source. Use `--hud-preview` on the Mac plugin executable for an eight-second review of the most recent active-night choice or a labeled example.
+The Mac panel follows the focused game window and passes clicks through. Build goals use the equipped Aspect, held traits and saved room reward. Hammer priorities and other targets are conditional. New recorded choices appear briefly after a save, with the most recent pick retained below the goals. The next reward pool and saved exits can be incomplete. While connected, the panel prioritizes open boon, Hammer and Pom menus, gold shop items and exits. Check the highlighted build pick, price, health cost and reroll hint. Hidden rewards, ties, unknown Aspects and single exits can have no recommendation.
+
+For the native Mac Steam executable, Buddy stages a private temporary Content folder using links to installed assets. It appends its observer to a private copy of RoomLogic.lua and passes that folder to the game for one launch. Only prefixed game events are decoded from standard output. The observer never sends input or writes saves. The folder is removed on normal exit. Game updates can break this experimental integration. Existing /c= overrides and HADES2_CHECKPOINT_ONLY=1 keep checkpoint mode. Remove the wrapper to launch normally if startup fails. Restart the game to change the Bridge.  Use `--hud-preview` on the Mac plugin executable for an eight-second review of the most recent active-night choice or a labeled example.
 
 ### SteamOS display
 
