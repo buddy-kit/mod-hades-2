@@ -6,6 +6,7 @@ mod fonts;
 #[cfg(target_os = "linux")]
 mod hud;
 mod icons;
+mod live;
 #[cfg(target_os = "macos")]
 mod mac_hud;
 mod model;

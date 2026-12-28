@@ -16,7 +16,7 @@ pub enum Kind {
     Pom,
     Shop,
 }
-#[derive(Clone, Default, Debug, Deserialize, Serialize)]
+#[derive(Clone, Default, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Decision {
     pub plan: String,
@@ -29,7 +29,7 @@ pub struct Decision {
     pub origination: bool,
     pub aspect: Option<String>,
 }
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Advice {
     pub index: usize,
     pub title: String,
