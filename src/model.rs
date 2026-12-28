@@ -3,6 +3,8 @@ use serde_json::Value;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Offer {
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub details: std::collections::BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bonus_permille: Option<u16>,
     #[serde(alias = "name")]
@@ -17,6 +19,19 @@ pub struct Offer {
     pub chosen: Option<bool>,
 }
 impl Offer {
+    pub fn metric(&self, key: &str) -> Option<u32> {
+        self.details.get(key)?.parse().ok()
+    }
+    pub fn valid_details(&self) -> bool {
+        self.details.len() <= 24
+            && self.details.iter().all(|(k, v)| {
+                [k, v].into_iter().all(|s| {
+                    !s.is_empty()
+                        && s.len() <= 96
+                        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                })
+            })
+    }
     pub fn new(id: &str) -> Self {
         Self {
             id: id.into(),
@@ -190,6 +205,7 @@ fn night(number: u32, r: &Value) -> Night {
             options: rows(&s["UpgradeChoices"])
                 .into_iter()
                 .map(|(_, o)| Offer {
+                    details: Default::default(),
                     bonus_permille: None,
                     id: text(&o["Name"]),
                     rarity: text(&o["Rarity"]),

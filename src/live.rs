@@ -77,6 +77,15 @@ impl Prompt {
             Kind::Hammer => "Daedalus Hammer",
             Kind::Pom => "Pom of Power",
             Kind::Door => "Exits",
+            Kind::Shop
+                if self
+                    .decision
+                    .options
+                    .first()
+                    .is_some_and(|o| o.metric("Well") == Some(1)) =>
+            {
+                "Well of Charon"
+            }
             Kind::Shop => "Charon’s shop",
         }
     }
@@ -90,6 +99,53 @@ impl Prompt {
         let mut tags = vec![];
         if !o.rarity.is_empty() {
             tags.push(o.rarity.clone());
+        }
+        if let Some(curse) = o.details.get("Curse") {
+            tags.push(crate::plans::label(curse));
+        }
+        if let Some(level) = o.metric("Level") {
+            tags.push(o.metric("Previous").map_or_else(
+                || format!("Lv.{level}"),
+                |prev| format!("Lv.{prev} → {level}"),
+            ));
+        }
+        if let Some(n) = o.metric("Turns") {
+            tags.push(format!("{n} remaining"));
+        }
+        if let Some(n) = o.metric("Rarify") {
+            tags.push(format!("{n} rarity uses"));
+        }
+        if let Some(n) = o.metric("Requires")
+            && let Some(element) = o.details.get("Element")
+        {
+            tags.push(format!("Requires {n} {}", crate::plans::label(element)));
+        }
+        for k in [
+            "Damage",
+            "TooltipDamage",
+            "DamageBonus",
+            "TooltipDamageBonus",
+            "Amount",
+            "HealAmount",
+            "Interval",
+            "Cooldown",
+            "Fuse",
+            "ManaCost",
+            "TooltipCost",
+            "Duration",
+            "StrikeChance",
+            "MaxStrikes",
+            "EchoThreshold",
+            "Health",
+            "Multiplier",
+        ] {
+            if let Some(v) = o.metric(k) {
+                tags.push(format!(
+                    "{} {}",
+                    k.trim_start_matches("Tooltip"),
+                    v as f64 / 1000.
+                ));
+            }
         }
         if let Some(cost) = self.health_costs.get(i).copied().flatten() {
             tags.push(format!("{cost} HP"));
