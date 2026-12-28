@@ -21,6 +21,7 @@ enum Host {
     Local,
     Peer(String),
 }
+mod analysis;
 mod library;
 mod timeline;
 pub(super) use timeline::clock;
@@ -48,6 +49,7 @@ pub(super) struct Connections {
     favorites: std::collections::HashSet<String>,
     favorite_error: bool,
     pub(super) drawer: bool,
+    pub(super) analyze: bool,
     active: Option<PathBuf>,
     last: Option<Instant>,
     stamp: Option<SystemTime>,
@@ -512,6 +514,7 @@ impl Connections {
             super::history::run_heading(ui, &self.frames[self.index()]);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 self.favorite(ui);
+                ui.toggle_value(&mut self.analyze, "Analysis");
                 if ui.available_width() > 140. {
                     ui.add(Label::new(RichText::new(info).size(14.).color(MUTED)).truncate());
                 }

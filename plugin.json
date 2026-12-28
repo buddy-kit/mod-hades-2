@@ -6,7 +6,7 @@
   "name": "Hades II",
   "version": "0.1.0-alpha.17",
   "description": "Unofficial Hades II build planner, advisor and run history.",
-  "author": "Buddy Kit contributors",
+  "author": "PegaS",
   "homepage": "https://github.com/buddy-kit/mod-hades-2",
   "game_processes": ["Hades2.exe", "Hades II"],
   "entrypoints": {
