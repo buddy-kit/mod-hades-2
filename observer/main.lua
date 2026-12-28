@@ -20,6 +20,7 @@ local function clear()
     write("")
 end
 
+local cards = dofile((_PLUGIN.plugins_mod_folder_path or "observer") .. "/details.lua")
 local function id(value)
     if type(value) ~= "string" or not value:match("^[%w_]+$") then return "" end
     return value
@@ -48,9 +49,11 @@ local function combat(run)
     local row = table.concat({"c2", dealt, encode(run.DamageDealtByEnemiesRecord),
         encode(run.DamageTakenFromRecord), encode(run.WeaponsFiredRecord),
         stat(run.TotalDamageTaken, 10), stat(h.MaxMana), stat(h.Mana), stat(h.HealthBuffer)}, ",")
+    local events = cards.counters(h)
+    if events then row = row .. "," .. encode(events) end
     local ok, available = pcall(game.GetHeroMaxAvailableMana)
     if ok and type(available) == "number" and h.MaxMana and available >= 0 and available <= h.MaxMana then
-        row = row .. ",," .. stat(available)
+        row = row .. (events and "," or ",,") .. stat(available)
     end
     if #row <= 8192 then return row end
 end
@@ -96,11 +99,11 @@ local function menu(screen, loot)
         local button = screen.Components["PurchaseButton" .. i]
         if not button or not button.Data then return end
         local data = button.Data
-        local name = id(data.Name or option.ItemName)
-        if name == "" or option.SecondaryItemName then return end
+        local name, extra = cards.offer(game.CurrentRun, button, option, loot, kind)
+        if not name then return end
         local bonus = kind ~= "pom" and power(data) or ""
         rows[#rows + 1] = table.concat({name, id(data.Rarity or option.Rarity),
-            id(data.TraitToReplace or option.TraitToReplace), (option.Blocked or blocked[i]) and "1" or "0"}, ",") .. (bonus ~= "" and "," .. bonus or "")
+            id(data.TraitToReplace or option.TraitToReplace), (option.Blocked or blocked[i]) and "1" or "0"}, ",") .. (bonus ~= "" and "," .. bonus or "") .. extra
     end
     if #rows < 2 or #rows > 8 then return end
     local btn = screen.Components.RerollButton
@@ -218,6 +221,15 @@ local function install()
         hook("CreateBoonLootButtons", function(screen, loot)
             pending = function() return menu(screen, loot) end
         end)
+        hook("CreateStoreButtons", function(screen)
+            pending = function()
+                local rows = cards.well(screen)
+                if rows and game.GetResourceAmount then
+                    return snapshot("shop", rows, "gold," .. math.floor(game.GetResourceAmount("Money")))
+                end
+            end
+        end)
+        hook("CloseStoreScreen")
         hook("SpawnStoreItemsInWorld", function() pending = shop end)
         hook("RemoveStoreItem", function() pending = shop end)
         hook("DoUnlockRoomExits", function() pending = doors end)

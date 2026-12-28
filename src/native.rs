@@ -132,7 +132,14 @@ fn stage(content: &Path, base: &Path) -> Result<tempfile::TempDir> {
     clone_resources(content, &dest, Path::new(""))?;
     let mut file = fs::File::create_new(dest.join("Scripts/RoomLogic.lua"))?;
     file.write_all(text.as_bytes())?;
-    writeln!(file, "\n{}", include_str!("../observer/native.lua"))?;
+    let observer = include_str!("../observer/native.lua").replace(
+        "dofile(\"observer/details.lua\")",
+        &format!(
+            "(function()\n{}\nend)()",
+            include_str!("../observer/details.lua")
+        ),
+    );
+    writeln!(file, "\n{observer}")?;
     Ok(dir)
 }
 

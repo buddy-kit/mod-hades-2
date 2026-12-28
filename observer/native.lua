@@ -1,5 +1,6 @@
 -- Appended only to the per-launch script copy. No file I/O or gameplay actions.
 do
+local cards = dofile("observer/details.lua")
 local function id(value)
     if type(value) == "string" and #value <= 100 and value:match("^[%w_]+$") then return value end
     return ""
@@ -184,7 +185,8 @@ local function combat(run)
     local row = table.concat({"c2", dealt, encode(run.DamageDealtByEnemiesRecord),
         encode(run.DamageTakenFromRecord), encode(run.WeaponsFiredRecord),
         stat(run.TotalDamageTaken, 10), stat(h.MaxMana), stat(h.Mana), stat(h.HealthBuffer)}, ",")
-    if events and next(events) then row = row .. "," .. encode(events) end
+    local events = cards.counters(h, events)
+    if events then row = row .. "," .. encode(events) end
     local ok, available = pcall(GetHeroMaxAvailableMana)
     if ok and type(available) == "number" and h.MaxMana and available >= 0 and available <= h.MaxMana then
         row = row .. (events and next(events) and "," or ",,") .. stat(available)
@@ -222,11 +224,11 @@ local function menu(screen, run)
         local button = c["PurchaseButton" .. i]
         if not button or button.LootData ~= loot or not button.Data then return end
         local data = button.Data
-        local name = id(data.Name or opt.ItemName)
-        if name == "" or opt.SecondaryItemName then return end
+        local name, extra = cards.offer(run, button, opt, loot, kind)
+        if not name then return end
         local bonus = kind ~= "pom" and power(data) or ""
         rows[#rows+1] = table.concat({name, id(data.Rarity or opt.Rarity),
-            id(data.TraitToReplace or opt.TraitToReplace), (opt.Blocked or blocked[i]) and "1" or "0"}, ",") .. (bonus ~= "" and "," .. bonus or "")
+            id(data.TraitToReplace or opt.TraitToReplace), (opt.Blocked or blocked[i]) and "1" or "0"}, ",") .. (bonus ~= "" and "," .. bonus or "") .. extra
     end
     return table.concat(rows, "|")
 end
@@ -322,6 +324,9 @@ local function snapshot()
         if #history == menuPicks and ActiveScreens and ActiveScreens[screen.Name] == screen then
             offer = menu(screen, run)
         end
+    elseif ActiveScreens and ActiveScreens.WellShop then
+        local rows = cards.well(ActiveScreens.WellShop)
+        if rows and gold ~= "" then offer = "shop|gold," .. gold .. "|" .. table.concat(rows,"|") end
     elseif not next(ActiveScreens or {}) then
         offer = shop(room, gold) or exits(run)
     end

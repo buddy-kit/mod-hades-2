@@ -51,6 +51,20 @@ pub fn parse(line: &str) -> Result<(crate::live::Prompt, Option<crate::combat::C
             combat = crate::combat::Combat::parse(row);
             continue;
         }
+        let mut details = std::collections::BTreeMap::new();
+        let row = if let Some((base, meta)) = row.split_once(",info/") {
+            let mut fields = meta.split('/');
+            while let Some(k) = fields.next() {
+                let v = fields.next().context("missing card value")?;
+                ensure!(
+                    details.len() < 24 && details.insert(k.to_owned(), v.to_owned()).is_none(),
+                    "bad metadata"
+                );
+            }
+            base
+        } else {
+            row
+        };
         let values: Vec<_> = row.split(',').collect();
         match values.as_slice() {
             ["lives", left, max] if lives.is_none() => {
@@ -95,6 +109,7 @@ pub fn parse(line: &str) -> Result<(crate::live::Prompt, Option<crate::combat::C
             prices.push(values[4].parse()?);
         }
         options.push(Offer {
+            details,
             bonus_permille: if matches!(kind, Kind::Boon | Kind::Hammer) {
                 values
                     .get(4)
@@ -123,7 +138,7 @@ pub fn parse(line: &str) -> Result<(crate::live::Prompt, Option<crate::combat::C
         ..Default::default()
     };
     ensure!(
-        !d.options.is_empty() && d.held.len() <= 512,
+        !d.options.is_empty() && d.held.len() <= 512 && d.options.iter().all(Offer::valid_details),
         "invalid decision"
     );
     Ok((

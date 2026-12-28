@@ -126,4 +126,14 @@ assert(after:find("ArmorDamage/100") and after:find("EnemyHP/200"))
 assert(stats:find("Spent/300") and stats:find("Gained/500"),stats)
 CurrentRun=nil
 sample("|idle")
+local cards = dofile("observer/details.lua")
+local r = {Hero={Traits={{Name="ApolloWeaponBoon",StackNum=2}},Elements={Air=3}}}
+local boon,info = cards.offer(r,{Data={Name="ApolloWeaponBoon",Damage=42}}, {}, {StackNum=2}, "pom")
+assert(boon=="ApolloWeaponBoon" and info==",info/Previous/2/Level/4/Damage/42000",info)
+local name, pair = cards.offer(r,{Data={Name="Penalty",RemainingUses=3}},
+    {ItemName="Reward",SecondaryItemName="Penalty",Type="TransformingTrait"}, {}, "boon")
+assert(name=="Reward" and pair==",info/Curse/Penalty/Turns/3")
+local _,element=cards.offer(r,{Data={Name="Test",ActivationRequirements={{Path={"Elements","Air"},Value=5}}}}, {}, {}, "boon")
+assert(element==",info/Requires/5/Element/Air/Have/3")
+assert(cards.counters({Traits={{Name="A",RemainingRooms=2}}}).Rooms_A==2)
 before("Native observer passed")

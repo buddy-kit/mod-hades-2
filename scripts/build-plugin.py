@@ -73,6 +73,11 @@ def main():
     if target.endswith("-linux-gnu"):
         shutil.copytree(ROOT / "observer", dest / "observer", dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns("native.lua"))
+        entry = dest / "observer/main.lua"
+        helper = dest / "observer/details.lua"
+        loader = 'dofile((_PLUGIN.plugins_mod_folder_path or "observer") .. "/details.lua")'
+        assert loader in entry.read_text()
+        entry.write_text(entry.read_text().replace(loader, "(function()\n" + helper.read_text() + "\nend)()"))
     if args.test_package:
         shutil.copy2(ROOT / "scripts/install-test.sh", dest)
         manifest = {k: meta[k] for k in ("id", "name", "api", "version", "description", "author", "homepage", "game_processes")}

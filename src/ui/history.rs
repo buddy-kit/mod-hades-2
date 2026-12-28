@@ -328,6 +328,15 @@ fn combat(ui: &mut Ui, c: &crate::combat::Combat, room: Option<(f64, Option<f64>
         && !s.is_empty()
     {
         ui.horizontal_wrapped(|ui| {
+            for (key, n) in s {
+                if let Some((kind @ ("Uses" | "Rooms"), id)) = key.split_once('_') {
+                    ui.label(format!(
+                        "{} · {n:.0} {} left",
+                        crate::plans::label(id),
+                        kind.to_lowercase()
+                    ));
+                }
+            }
             ui.label(RichText::new("This session").color(GOLD));
             for (key, name) in [
                 ("Hits", "hits"),

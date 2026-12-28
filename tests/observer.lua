@@ -12,6 +12,7 @@ local game = {
     CurrentRun={Hero={Traits={{Name="StaffSelfHitAspect"}, {Name="ApolloExCastBoon"}}, Health=80, MaxHealth=100}},
     MapState={OfferedExitDoors={door("StackUpgrade"),door("Boon")}},
     HasHeroTraitValue=function() return hidden end,
+    CreateStoreButtons=noop, CloseStoreScreen=noop,
     CreateBoonLootButtons=function() return nil, "preserved" end,
     CloseUpgradeChoiceScreen=noop, DoUnlockRoomExits=noop, AttemptRerollDoor=noop,
     SpawnStoreItemsInWorld=noop,RemoveStoreItem=noop,LeaveRoom=noop, StartRoom=noop, NemesisTakeRoomExit=noop,
@@ -116,3 +117,12 @@ assert(advise():find("Nova Strike"))
 game.CloseUpgradeChoiceScreen()
 assert(not frame())
 print("Observer passed combat scoring and defensive priority")
+
+local well={Components={PurchaseButton2={OnPressedFunctionName="HandleStorePurchase",
+    Data={Name="MaxHealthDrop",ResourceCosts={Money=70}}}}}
+game.CreateStoreButtons(well)
+assert(not frame())
+assert(advise():find("100 gold left"))
+well.Components.PurchaseButton2.Data.Purchased=true
+assert(not frame())
+game.CloseStoreScreen()

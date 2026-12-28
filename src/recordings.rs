@@ -57,6 +57,7 @@ pub fn read(f: &File) -> Result<Vec<Night>> {
                     .is_none_or(|p| {
                         let d = &p.decision;
                         d.options.len() <= 32
+                            && d.options.iter().all(crate::model::Offer::valid_details)
                             && d.held.len() <= 512
                             && d.prices.len() <= 32
                             && p.health_costs.len() <= 32
@@ -65,7 +66,8 @@ pub fn read(f: &File) -> Result<Vec<Night>> {
                             && p.best.as_ref().is_none_or(|a| a.index < d.options.len())
                     })
                 && n.screens.len() <= 256
-                && n.screens.iter().all(|s| s.options.len() <= 32)
+                && n.screens.iter().all(|s| s.options.len() <= 32
+                    && s.options.iter().all(crate::model::Offer::valid_details))
                 && rows.first().is_none_or(|r| r.number == n.number),
             "invalid night"
         );
