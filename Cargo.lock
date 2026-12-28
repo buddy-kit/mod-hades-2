@@ -1571,7 +1571,7 @@ dependencies = [
 
 [[package]]
 name = "hades2-buddy"
-version = "0.1.0-alpha.15"
+version = "0.1.0-alpha.16"
 dependencies = [
  "ab_glyph",
  "adler2",
