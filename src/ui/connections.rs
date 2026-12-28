@@ -40,6 +40,7 @@ pub(super) struct Connections {
     pinned: bool,
     save_history: bool,
     entries: Vec<(String, PathBuf, SystemTime)>,
+    titles: std::collections::HashMap<PathBuf, String>,
     active: Option<PathBuf>,
     last: Option<Instant>,
     stamp: Option<SystemTime>,
@@ -407,7 +408,9 @@ impl Connections {
                             "{} · {} · {}",
                             label,
                             if live { "Live" } else { "Replay" },
-                            &n[6..12]
+                            self.titles
+                                .entry(path.clone())
+                                .or_insert_with(|| title(&path).unwrap_or_else(|| n[6..12].into()))
                         ),
                         path,
                         time,
@@ -421,6 +424,8 @@ impl Connections {
                 std::cmp::Reverse(*t),
             )
         });
+        let visible: std::collections::HashSet<_> = entries.iter().map(|e| &e.1).collect();
+        self.titles.retain(|p, _| visible.contains(p));
         self.entries = entries;
         let previous = self.active.clone();
         if let Some(path) = &self.active {
@@ -499,7 +504,7 @@ impl Connections {
         let mut selected = None;
         ComboBox::from_id_salt("Source")
             .selected_text(title)
-            .width(ui.available_width().min(360.))
+            .width(ui.available_width().min(480.))
             .show_ui(ui, |ui| {
                 if ui
                     .selectable_label(!self.pinned, "Latest recording")
@@ -570,6 +575,25 @@ impl Connections {
         }
         Some(n.clone())
     }
+}
+
+fn title(path: &std::path::Path) -> Option<String> {
+    use std::io::{BufRead, Read};
+    let mut row = Vec::new();
+    std::io::BufReader::new(fs::File::open(path).ok()?)
+        .take(256 << 10)
+        .read_until(b'\n', &mut row)
+        .ok()?;
+    let n: Night = serde_json::from_slice(&row).ok()?;
+    let weapon = if n.aspect.is_empty() {
+        crate::plans::weapon(&n.weapon)
+    } else {
+        crate::plans::aspect(&n.aspect)
+    };
+    let start = n
+        .seconds
+        .map_or(String::new(), |s| format!(" · {}:{:02}", s / 60, s % 60));
+    Some(format!("#{} · {}{}", n.number, weapon, start))
 }
 
 fn matching_checkpoint(row: &Night, save: &Night) -> bool {
