@@ -42,6 +42,7 @@ impl Controller {
             keys[4] = game.buttonOptions().is_some_and(|b| b.isPressed());
             keys[6] = game.buttonMenu().isPressed();
             keys[7] = game.leftThumbstickButton().is_some_and(|b| b.isPressed());
+            keys[8] = game.rightThumbstickButton().is_some_and(|b| b.isPressed());
             keys[9] = game.leftShoulder().isPressed();
             keys[10] = game.rightShoulder().isPressed();
             keys[11] = dpad.up().isPressed();
