@@ -125,13 +125,14 @@ impl Decision {
         p: &Plan,
         defiance: Option<[u32; 2]>,
     ) -> Result<Option<Advice>> {
-        self.rank_with_impact(p, defiance, &[])
+        self.rank_with_impact(p, defiance, &[], &[])
     }
     pub fn rank_with_impact(
         &self,
         p: &Plan,
         defiance: Option<[u32; 2]>,
         impacts: &[impact::Impact],
+        health_costs: &[Option<u32>],
     ) -> Result<Option<Advice>> {
         ensure!(
             self.options.len() <= 32 && self.held.len() <= 512,
@@ -186,11 +187,25 @@ impl Decision {
                                 .iter()
                                 .filter_map(|k| o.details.get(*k)),
                         )
-                        .filter_map(|id| self.door(p, id, defiance))
+                        .filter_map(|id| {
+                            self.door(p, id, defiance, health_costs.get(i).copied().flatten())
+                        })
                         .collect::<Vec<_>>();
                     rewards.sort_by_key(|r| r.0);
                     let (score, why) = rewards.pop()?;
-                    (score + rewards.iter().map(|r| r.0 / 3).sum::<i32>(), why)
+                    let cost = health_costs.get(i).copied().flatten();
+                    let mut total = score + rewards.iter().map(|r| r.0 / 3).sum::<i32>();
+                    let mut reason = why;
+                    if let Some(cost) = cost.filter(|c| *c > 0) {
+                        let [hp, max] = self.health?;
+                        let remaining = hp.checked_sub(cost)?;
+                        if max == 0 || remaining <= max / 3 {
+                            return None;
+                        }
+                        total -= ((u64::from(cost) * 40) / u64::from(max)).min(40) as i32;
+                        reason.push_str(&format!(" Leaves {remaining}/{max} HP."));
+                    }
+                    (total, reason)
                 } else {
                     let goal = self.boon(p, o);
                     match (goal, impacts.get(i).filter(|v| v.points > 0)) {
@@ -318,7 +333,13 @@ impl Decision {
         ))
     }
 
-    fn door(&self, p: &Plan, id: &str, defiance: Option<[u32; 2]>) -> Option<(i32, String)> {
+    fn door(
+        &self,
+        p: &Plan,
+        id: &str,
+        defiance: Option<[u32; 2]>,
+        cost: Option<u32>,
+    ) -> Option<(i32, String)> {
         let held = &self.held;
         if matches!(id, "LastStandDrop" | "LastStandShopItem") {
             let [left, max] = defiance?;
@@ -360,7 +381,9 @@ impl Decision {
             "Story" => return Some((43, "Look for help in the character encounter.".into())),
             "SpellDrop" => return Some((29, "Add or improve your Hex.".into())),
             "TrialUpgrade"
-                if self.health.is_some_and(|[h, m]| h > m / 2)
+                if cost
+                    .zip(self.health)
+                    .is_some_and(|(cost, [h, m])| m > 0 && h.saturating_sub(cost) > m / 2)
                     && defiance.is_some_and(|[l, _]| l > 0) =>
             {
                 return Some((38, "You have reserves to weather a Chaos curse.".into()));

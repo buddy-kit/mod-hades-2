@@ -401,3 +401,21 @@ fn recorded_opportunities_and_inactive_infusion() {
     chaos.evaluate(None, None, Some(&c), None);
     assert_eq!(chaos.best.unwrap().index, 0);
 }
+
+#[test]
+fn gate_advice_uses_known_health_after_payment_and_never_uses_armor() {
+    let mut p = crate::live::Prompt {
+        decision: decision("moros", Kind::Door, &[], &["TrialUpgrade", "RoomMoneyDrop"]),
+        ..Default::default()
+    };
+    p.decision.health = Some([80, 100]);
+    for (cost, expected) in [(None, 1), (Some(30), 1), (Some(80), 1), (Some(20), 0)] {
+        p.health_costs = vec![cost, None];
+        p.evaluate(None, Some([2, 3]), None, None);
+        assert_eq!(p.best.as_ref().unwrap().index, expected);
+    }
+    assert!(p.best.as_ref().unwrap().reason.contains("60/100 HP"));
+    assert!(p.row_detail(0, false).contains("60 left"));
+    p.evaluate(None, Some([0, 3]), None, None);
+    assert_eq!(p.best.unwrap().index, 1);
+}

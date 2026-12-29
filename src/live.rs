@@ -40,7 +40,10 @@ impl Prompt {
         builds::run(plan, custom, |p| {
             self.build = p.name.into();
             let impacts = crate::advisor::impact::assess(d, combat, recent, defiance);
-            self.best = d.rank_with_impact(p, defiance, &impacts).ok().flatten();
+            self.best = d
+                .rank_with_impact(p, defiance, &impacts, &self.health_costs)
+                .ok()
+                .flatten();
             self.estimates = impacts.iter().map(|v| v.detail.clone()).collect();
             if self.estimates.iter().all(String::is_empty) {
                 self.estimates.clear();
@@ -197,7 +200,12 @@ impl Prompt {
             }
         }
         if let Some(cost) = self.health_costs.get(i).copied().flatten() {
-            tags.push(format!("{cost} HP"));
+            tags.push(match d.health {
+                Some([hp, _]) if cost > 0 => {
+                    format!("{cost} HP · {} left", hp.saturating_sub(cost))
+                }
+                _ => format!("{cost} HP"),
+            });
         }
         if let Some(price) = d.prices.get(i) {
             tags.push(format!("{price} gold"));
