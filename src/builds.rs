@@ -183,6 +183,23 @@ impl Build {
         }
         Ok(())
     }
+    pub fn shift(&mut self, id: &str, by: isize) -> bool {
+        for list in [&mut self.boons, &mut self.hammers] {
+            if let Some(i) = list.iter().position(|v| v == id) {
+                let j = i.saturating_add_signed(by).min(list.len() - 1);
+                list.swap(i, j);
+                return i != j;
+            }
+        }
+        false
+    }
+    pub fn replacing(&self, id: &str) -> Option<&str> {
+        let slot = goal_slot(id)?;
+        self.boons
+            .iter()
+            .find(|k| k.as_str() != id && goal_slot(k) == Some(slot))
+            .map(String::as_str)
+    }
     pub fn toggle(&mut self, id: &str, hammer: bool) {
         let list = if hammer {
             &mut self.hammers
@@ -387,6 +404,37 @@ mod tests {
         let result = run(&PLANS[0], saved.selected(), |p| d.rank_for(p))?.unwrap();
         assert_eq!(result.index, 1);
         Ok(())
+    }
+    #[test]
+    fn changing_priority_changes_advice_and_preserves_equipment() -> Result<()> {
+        let mut b = import(LINK, 0)?;
+        let d = Decision {
+            options: b.boons.iter().map(|id| Offer::new(id)).collect(),
+            ..Default::default()
+        };
+        let advise = |b: &Build| {
+            run(&PLANS[0], Some(b), |p| d.rank_for(p))
+                .unwrap()
+                .unwrap()
+                .index
+        };
+        assert_eq!(advise(&b), 0);
+        assert!(b.shift("ApolloManaBoon", -1));
+        assert_eq!(advise(&b), 1);
+        assert!(!b.shift("ApolloManaBoon", -1));
+        assert_eq!(b.replacing("HeraWeaponBoon"), Some("ZeusWeaponBoon"));
+        b.toggle("HeraWeaponBoon", false);
+        assert_eq!(b.boons, ["ApolloManaBoon", "HeraWeaponBoon"]);
+        b.hammers = PLANS[0]
+            .hammers
+            .iter()
+            .take(2)
+            .map(|s| s.to_string())
+            .collect();
+        let hammer = b.hammers[0].clone();
+        assert!(b.shift(&hammer, 1));
+        assert_eq!(b.hammers[1], hammer);
+        b.validate()
     }
     #[test]
     fn suggestions_fill_unused_slots() {
