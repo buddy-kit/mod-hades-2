@@ -401,3 +401,81 @@ fn recorded_opportunities_and_inactive_infusion() {
     chaos.evaluate(None, None, Some(&c), None);
     assert_eq!(chaos.best.unwrap().index, 0);
 }
+
+#[test]
+fn gate_advice_uses_known_health_after_payment_and_never_uses_armor() {
+    let mut p = crate::live::Prompt {
+        decision: decision("moros", Kind::Door, &[], &["TrialUpgrade", "RoomMoneyDrop"]),
+        ..Default::default()
+    };
+    p.decision.health = Some([80, 100]);
+    for (cost, expected) in [(None, 1), (Some(30), 1), (Some(80), 1), (Some(20), 0)] {
+        p.health_costs = vec![cost, None];
+        p.evaluate(None, Some([2, 3]), None, None);
+        assert_eq!(p.best.as_ref().unwrap().index, expected);
+    }
+    assert!(p.best.as_ref().unwrap().reason.contains("60/100 HP"));
+    assert!(p.row_detail(0, false).contains("60 left"));
+    p.evaluate(None, Some([0, 3]), None, None);
+    assert_eq!(p.best.unwrap().index, 1);
+}
+
+#[test]
+fn large_shop_takes_one_revive_and_one_heal_without_overflow() {
+    let mut ids = vec![
+        "LastStandDrop",
+        "LastStandShopItem",
+        "RoomRewardHealDrop",
+        "HealBigDrop",
+    ];
+    ids.resize(32, "MaxManaDrop");
+    let mut d = decision("moros", Kind::Shop, &[], &ids);
+    d.health = Some([15, 80]);
+    d.gold = Some(100);
+    d.prices = vec![60, 50, 45, 40];
+    d.prices.resize(32, 10);
+    let list = d
+        .rank_with_defiance(d.selected().unwrap(), Some([0, 2]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(list.index, 1);
+    assert!(
+        list.reason.contains("Large heal")
+            && list.reason.contains("Soul Tonic")
+            && list.reason.contains("0 gold left")
+    );
+    d.prices.fill(u32::MAX);
+    d.gold = Some(u32::MAX);
+    let only = d
+        .rank_with_defiance(d.selected().unwrap(), Some([0, 2]))
+        .unwrap()
+        .unwrap();
+    assert!(!only.reason.contains(" + "));
+}
+
+#[test]
+fn prime_cost_respects_usable_capacity_instead_of_current_magick() {
+    let mut c = crate::combat::Combat {
+        mana: Some(0),
+        max_mana: Some(100),
+        available_mana: Some(20),
+        ..Default::default()
+    };
+    let mut p = evaluate_combat(
+        Kind::Boon,
+        &[],
+        &["ArmorBoon", "ReserveManaHitShieldBoon"],
+        &c,
+    );
+    p.decision.health = Some([15, 80]);
+    p.decision.options[1]
+        .details
+        .insert("TooltipManaReservation".into(), "25000".into());
+    p.evaluate(None, Some([0, 2]), Some(&c), None);
+    assert!(p.best.is_none());
+    assert!(p.estimates.iter().all(|e| e.contains("only 20 available")));
+    c.available_mana = Some(25);
+    p.evaluate(None, Some([0, 2]), Some(&c), None);
+    assert_eq!(p.best.unwrap().index, 1);
+    assert!(p.estimates[1].contains("0 usable"));
+}

@@ -17,7 +17,7 @@ local function suffix(t)
     return #t > 0 and ",info/" .. table.concat(t, "/") or ""
 end
 
-local fields = {"Damage", "TooltipDamage", "TooltipDamageBonus", "DamageBonus",
+local fields = {"TooltipManaReservation", "Damage", "TooltipDamage", "TooltipDamageBonus", "DamageBonus",
     "Amount", "HealAmount", "Cooldown", "Interval", "Fuse", "ManaCost", "TooltipCost",
     "Duration", "StrikeChance", "MaxStrikes", "EchoThreshold", "Health", "Multiplier", "Mana", "ManaCostAddition", "Bounces", "TooltipFloor"}
 

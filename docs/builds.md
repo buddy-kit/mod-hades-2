@@ -4,6 +4,10 @@ Run `hades2-buddy --plans` to see the 24 presets. Each is a strategy for one Asp
 
 The advisor uses hand-written priorities. Check the in-game Codex for current Duo prerequisites.
 
+### Resource decisions
+
+The advisor reserves emergency healing and revives first, then compares affordable baskets with at most one purchase per effect. Its priorities are estimates. A Chaos gate needs a known payment, more than half health after payment and a remaining Death Defiance. For supported Prime boons the advisor compares reservation costs against usable capacity, even if current Magick is low.
+
 ## Compare choices and replay runs
 
 ```sh
