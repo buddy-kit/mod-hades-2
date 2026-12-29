@@ -346,7 +346,15 @@ impl Settings {
         if self.guide {
             note(
                 ui,
-                "Bumpers switch pages. Triggers switch settings sections or browse builds and gods.",
+                "Bumpers switch pages outside the editor. Triggers browse runs, sections, builds or gods.",
+            );
+            note(
+                ui,
+                "Run History · R3 filters events. L3 opens analysis. D-pad up and down jump between offers or, in analysis, rooms. Back closes analysis before following the latest event.",
+            );
+            note(
+                ui,
+                "Editor · L3 goes to your goals. Select a goal and use the bumpers to reorder it. The top button focuses Save & use. Confirm to save.",
             );
             note(
                 ui,
