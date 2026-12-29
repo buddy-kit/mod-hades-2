@@ -4,6 +4,8 @@
 
 ### Added
 
+- Desktop — Reorder boon and Hammer goals with the controller or on-screen controls. Browse Core, Support and Fits, preview swaps, and jump straight to Save & use.
+
 - In-game — Account for HP after a Chaos gate and usable Magick after Prime. Shop advice compares up to 32 offers and groups duplicate recovery effects. Update the optional SteamOS observer to 0.1.4 for shield reservation values.
 
 - Desktop — Load Echo, Hex, Path of Stars, god and resource artwork from your installed game. Include Chaos effects in loadouts and hide internal display helpers. Rebuild private artwork caches to update standalone viewers.

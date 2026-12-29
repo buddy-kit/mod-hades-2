@@ -22,6 +22,7 @@ pub(super) struct Editor {
     pub shift: isize,
     pub focus_save: bool,
     pub focus_catalog: bool,
+    pub focus_goal: bool,
 }
 #[derive(Default, Copy, Clone, PartialEq)]
 enum Browse {
@@ -72,7 +73,8 @@ impl Editor {
         self.browse = Browse::All;
         self.shift = 0;
         self.focus_save = false;
-        self.focus_catalog = true;
+        self.focus_catalog = false;
+        self.focus_goal = false;
         if !self.locked {
             self.notice.clear();
         }
@@ -395,6 +397,19 @@ impl App {
                     .color(MUTED),
             );
         });
+        let move_by = std::mem::take(&mut self.editor.shift);
+        if move_by != 0 || self.editor.focus_goal {
+            self.editor.focus_goal = true;
+            if self.editor.priority.is_none() {
+                self.editor.priority = b.boons.first().or_else(|| b.hammers.first()).cloned();
+            }
+            if let Some(target) = &self.editor.priority {
+                b.shift(target, move_by);
+            } else {
+                self.editor.focus_catalog = true;
+            }
+        }
+        let mut focus_goal = std::mem::take(&mut self.editor.focus_goal);
         ui.horizontal_wrapped(|ui| {
             for (items, kind) in [(&b.boons, "Support"), (&b.hammers, "Hammer")] {
                 for (i, id) in items.iter().enumerate() {
@@ -406,6 +421,11 @@ impl App {
                         selected,
                         w,
                     );
+                    if focus_goal && selected {
+                        response.request_focus();
+                        response.scroll_to_me(Some(Align::Center));
+                        focus_goal = false;
+                    }
                     if response.clicked() {
                         self.editor.priority = (!selected).then(|| id.clone());
                     }
@@ -415,7 +435,7 @@ impl App {
                 ui.label(RichText::new(PLANS[index].play).color(IVORY));
             }
         });
-        let mut shift = std::mem::take(&mut self.editor.shift);
+        let mut shift = 0;
         if let Some(id) = self.editor.priority.clone() {
             let hammer = b.hammers.contains(&id);
             let list = if hammer { &b.hammers } else { &b.boons };
@@ -566,4 +586,17 @@ impl App {
         });
         self.editor.draft = Some(b);
     }
+}
+
+#[test]
+fn fits_filter_protects_existing_slots_and_hides_duplicates() {
+    let b = Build {
+        boons: vec!["ZeusWeaponBoon".into(), "ArmorBoon".into()],
+        ..Default::default()
+    };
+    assert!(!Browse::Fits.shows(&b, "ApolloWeaponBoon"));
+    assert!(!Browse::Fits.shows(&b, "ArmorBoon"));
+    assert!(Browse::Fits.shows(&b, "ApolloSpecialBoon"));
+    assert!(Browse::Support.shows(&b, "ArmorBoon"));
+    assert!(!Browse::Core.shows(&b, "ArmorBoon"));
 }

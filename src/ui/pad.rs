@@ -257,6 +257,10 @@ impl App {
                         let (vertical,back)=if self.connections.analyze {("rooms","close")} else {("offers","follow")};
                         ui.colored_label(MINT, format!("{mark} mark   L3 analysis   R3 {}",self.connections.view_label()));
                         ui.label(format!("← → events   ↑ ↓ {vertical}   Triggers runs   Back {back}   Bumpers pages"));
+                    } else if self.tab==Tab::Editor{
+                        let save=match pad.last.family{Device::Xbox=>"Y",Device::Switch=>"X",_=>"Triangle"};
+                        ui.colored_label(MINT,format!("{save} go to Save   L3 goals"));
+                        ui.label("Triggers gods   Bumpers reorder   Sticks point / scroll");
                     } else if self.tab == Tab::Settings {
                         ui.colored_label(MINT, names.rsplit_once("   ").map_or(names, |s| s.0));
                         ui.label("D-pad · move / adjust    Triggers · sections    Bumpers · pages");
@@ -305,6 +309,15 @@ impl App {
                 self.connections.mark();
             }
         }
+        if self.tab == Tab::Editor && !Popup::is_any_open(ctx) {
+            if std::mem::take(&mut pad.analyze) {
+                self.editor.focus_goal = true;
+            }
+            if std::mem::take(&mut pad.add) {
+                self.editor.focus_save = true;
+            }
+            self.editor.shift = std::mem::take(&mut pad.page);
+        }
         if pad.back {
             pad.back = false;
             if !Popup::is_any_open(ctx)
@@ -319,6 +332,7 @@ impl App {
             pad.add = false;
             if self.tab == Tab::Builds {
                 self.new_build(false);
+                self.editor.focus_catalog = true;
             }
         }
         let page = std::mem::take(&mut pad.page);
@@ -342,7 +356,10 @@ impl App {
                     &mut self.screen,
                 ),
                 Tab::Editor => {
-                    self.editor.deity = (self.editor.deity as isize + step).rem_euclid(11) as usize
+                    self.editor.focus_catalog = true;
+                    self.editor.deity = (self.editor.deity as isize + step)
+                        .rem_euclid((crate::icons::GODS.len() + 1) as isize)
+                        as usize
                 }
                 Tab::Settings => self.settings.cycle(ctx, step),
             }
@@ -383,6 +400,56 @@ mod tests {
             assert_eq!(app.connections.analyze, button != 1);
         }
         assert_eq!(app.connections.view_label(), "Offers");
+    }
+    #[test]
+    fn editor_pad_add_reorder_and_reach_save_without_writing() {
+        for (w, h) in [(720., 412.), (1280., 800.)] {
+            let ctx = Context::default();
+            setup(&ctx);
+            let mut app = App {
+                tab: Tab::Builds,
+                ..Default::default()
+            };
+            let mut pad = Pad {
+                connected: true,
+                ..Default::default()
+            };
+            let mut press = |key: usize| {
+                for down in [true, false] {
+                    let mut sample = Sample::default();
+                    if key == 15 {
+                        sample.triggers[1] = if down { i16::MAX } else { 0 };
+                    } else {
+                        sample.keys[key] = down;
+                    }
+                    let mut raw = RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(w, h))),
+                        ..Default::default()
+                    };
+                    pad.process(&mut raw, sample);
+                    let _ = ctx.run(raw, |ctx| {
+                        app.controls(ctx, &mut pad);
+                        app.draw(ctx);
+                        pad.paint(ctx);
+                    });
+                }
+                assert!(app.tab == Tab::Editor);
+                app.editor.draft.as_ref().unwrap().boons.clone()
+            };
+            assert!(press(3).is_empty());
+            let first = press(0);
+            assert_eq!(first.len(), 1);
+            press(15);
+            press(12);
+            let second = press(0);
+            assert_eq!(second.len(), 2);
+            let goals = press(7);
+            assert_eq!(goals.len(), 2);
+            let reversed = press(10);
+            assert_eq!(reversed[1], goals[0]);
+            assert_eq!(press(3), reversed);
+            assert!(app.editor.book.builds.is_empty());
+        }
     }
     #[test]
     fn settings_browse_adjust_and_restore_focus() {
