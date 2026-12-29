@@ -4,6 +4,8 @@
 
 ### Added
 
+- Desktop — Load Echo, Hex, Path of Stars, god and resource artwork from your installed game. Include Chaos effects in loadouts and hide internal display helpers. Rebuild private artwork caches to update standalone viewers.
+
 - Desktop — Focus Run History on key events. Cycle filters with R3, move between rooms in analysis, and jump from the resource chart or a room heading to its recording. Back closes analysis without losing the selected event.
 
 - Desktop — Toggle Run History analysis with L3. Review health, Magick, room totals, likely purchases and recommendations recalculated at the cursor.
