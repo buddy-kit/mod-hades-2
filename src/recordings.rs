@@ -117,10 +117,21 @@ fn finish(path: &Path) -> Result<()> {
     fs::remove_file(path)?;
     Ok(())
 }
+pub fn rolled_back(prev: &Night, n: &Night) -> bool {
+    prev.depth.zip(n.depth).is_some_and(|(a, b)| b < a)
+        || prev
+            .seconds
+            .zip(n.seconds)
+            .is_some_and(|(a, b)| b.saturating_add(2) < a)
+        || (!prev.weapon.is_empty() && !n.weapon.is_empty() && prev.weapon != n.weapon)
+        || (!prev.aspect.is_empty() && !n.aspect.is_empty() && prev.aspect != n.aspect)
+}
+
 pub struct Recorder {
     _lock: File,
     dir: PathBuf,
     active: Option<(u32, PathBuf, Night, usize)>,
+    checkpoint: Option<(u32, Night)>,
     pending: Option<(u32, Night)>,
 }
 impl Recorder {
@@ -146,11 +157,13 @@ impl Recorder {
             _lock: lock,
             dir,
             active: None,
+            checkpoint: None,
             pending: None,
         })
     }
     // A save already present at launch is context until the game advances.
     pub fn prime(&mut self, slot: u32, p: &Profile) {
+        self.checkpoint = p.current.clone().map(|n| (slot, n));
         self.pending = p.current.clone().map(|n| (slot, n));
     }
     fn close(&mut self) -> Result<()> {
@@ -217,7 +230,12 @@ impl Recorder {
                 && prev.depth == n.depth
                 && prev.traits == n.traits
                 && prev.spent_here == n.spent_here
-                && ((prev.health == n.health && prev.combat == n.combat)
+                && prev.health == n.health
+                && prev.combat.as_ref().and_then(|c| c.armor)
+                    == n.combat.as_ref().and_then(|c| c.armor)
+                && prev.combat.as_ref().and_then(|c| c.available_mana)
+                    == n.combat.as_ref().and_then(|c| c.available_mana)
+                && ((prev.combat == n.combat)
                     || n.seconds
                         .zip(prev.seconds)
                         .is_some_and(|(t, s)| t.saturating_sub(s) < 10))
@@ -229,6 +247,16 @@ impl Recorder {
         Ok(())
     }
     pub fn observe(&mut self, slot: u32, p: &Profile) -> Result<()> {
+        if let Some((old, prev)) = &self.checkpoint
+            && *old == slot
+            && let Some(n) = &p.current
+            && prev.number == n.number
+            && rolled_back(prev, n)
+        {
+            self.close()?;
+            self.pending = None;
+        }
+        self.checkpoint = p.current.clone().map(|n| (slot, n));
         if let Some((old, base)) = self.pending.take()
             && old == slot
             && let Some(current) = &p.current
@@ -284,7 +312,7 @@ mod tests {
         fs::write(&bad, b"{}\n{")?;
         drop(Recorder::open(root)?);
         assert_eq!(
-            fs::read(root.join("interrupted/night-abc123.jsonl"))?,
+            fs::read(root.join("library/interrupted/night-abc123.jsonl"))?,
             bytes
         );
         assert!(!path.exists());
@@ -322,6 +350,33 @@ mod tests {
         p.current.as_mut().unwrap().depth = Some(2);
         r.observe(1, &p)?;
         assert_eq!(r.active.as_ref().unwrap().3, 2);
+        Ok(())
+    }
+    #[test]
+    fn fast_hits_survive_sampling_and_rollback_begins_another_segment() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let mut r = Recorder::open(home.path())?;
+        let mut n = Night {
+            number: 8,
+            depth: Some(7),
+            seconds: Some(42),
+            ..Default::default()
+        };
+        let mut p = Profile {
+            current: Some(n.clone()),
+            ..Default::default()
+        };
+        r.observe(1, &p)?;
+        n.live = Some(Default::default());
+        for hp in [119, 110, 110, 113] {
+            n.health = Some([hp, 120]);
+            r.event(1, &n)?;
+        }
+        let path = r.active.as_ref().unwrap().1.clone();
+        p.current.as_mut().unwrap().depth = Some(2);
+        r.observe(1, &p)?;
+        assert_eq!(read(&File::open(path.with_extension("archive"))?)?.len(), 4);
+        assert_eq!(r.active.as_ref().unwrap().3, 1);
         Ok(())
     }
     #[test]

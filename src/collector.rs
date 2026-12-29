@@ -101,8 +101,11 @@ impl Snapshot {
     pub fn observe(&mut self, slot: u32, night: Option<Night>, active: bool) {
         self.checkpoint_active = active;
         let prior = self.night.as_ref();
-        let same =
-            self.slot == Some(slot) && prior.map(|n| n.number) == night.as_ref().map(|n| n.number);
+        let same = self.slot == Some(slot)
+            && prior.map(|n| n.number) == night.as_ref().map(|n| n.number)
+            && !prior
+                .zip(night.as_ref())
+                .is_some_and(|(a, b)| crate::recordings::rolled_back(a, b));
         if !same {
             if self.slot != Some(0) {
                 self.stream = None;
