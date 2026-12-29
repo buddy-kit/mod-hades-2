@@ -54,12 +54,17 @@ function cards.offer(run, button, opt, loot, kind)
                 level = held.StackNum + (loot.StackNum or 1)
             end
             local rarity = held.RarityUpgradeData
-            if rarity and type(rarity.Uses) == "number" and (not rarity.LootName or rarity.LootName == loot.Name) then
+            if type(rarity)=="table" and type(rarity.Uses)=="number"
+                and (rarity.LootName and rarity.LootName==loot.Name or
+                    not rarity.LootName and (loot.GodLoot or loot.TreatAsGodLootByShops)) then
                 upgrades = upgrades + rarity.Uses
             end
         end
     end
-    if upgrades > 0 then put(t,"Rarify",upgrades) end
+    local controls=button.Screen and button.Screen.Components
+    if upgrades>0 and controls and controls.RarifyButton and controls.RarifyButton.Visible then
+        put(t,"Rarify",upgrades)
+    end
     if level and level > 0 then put(t, "Level", level) end
     local req = data.ActivationRequirements and data.ActivationRequirements[1]
     if req and (not req.Comparison or req.Comparison==">=") then
@@ -154,17 +159,34 @@ function cards.exits(run,map,has,get,reveal)
             local reward,meta = "Hidden",{}
             if door.Name == "SecretDoor" then
                 reward="TrialUpgrade"
-            elseif room and not (room.NextRoomSet or room.CageRewards) then
+            elseif room and not room.NextRoomSet then
                 local preview=key(room.RewardPreviewOverride)
                 local visible=not (room.HideRewardPreview or door.HideRewardPreview)
-                    and door.RewardPreviewIconIds and #door.RewardPreviewIconIds==1
-                if hidden or visible then
+                    and ((door.RewardPreviewIconIds and #door.RewardPreviewIconIds>0)
+                        or (door.RewardPreviewAnimName and door.RewardPreviewAnimName~="ChaosPreview"))
+                if hidden or (visible and door.RewardPreviewAnimName~='ChaosPreview') then
                     if preview and preview:match("^ClockworkCountdown%d+$") then
                         reward=preview
-                    elseif not room.RewardPreviewOverride or hidden then
-                        reward=key(room.ChosenRewardType)
-                        if reward=="Boon" then reward=key(room.ForceLootName) end
-                        if not reward or reward=="Devotion" then reward="Hidden" end
+                    elseif not room.RewardPreviewOverride then
+                        local function resolve(typeId,loot)
+                            if typeId=="Boon" then return key(loot) end
+                            return key(typeId)
+                        end
+                        if room.CageRewards then
+                            for i,r in ipairs(room.CageRewards) do
+                                local v=resolve(r.RewardType,r.ForceLootName)
+                                if i==1 then reward=v elseif i<=4 then put(meta,"Extra"..i,v) end
+                            end
+                        elseif room.ChosenRewardType=="Devotion" then
+                            local e=room.Encounter or {}
+                            reward=key(e.LootAName)
+                            put(meta,"Extra2",e.LootBName)
+                        else
+                            reward=resolve(room.ChosenRewardType,room.ForceLootName)
+                            if not reward and door.RewardPreviewAnimName=="StoryPreview" then reward="Story" end
+                            if not reward and door.RewardPreviewAnimName=="ShopPreview" then reward="Shop" end
+                        end
+                        if not reward then reward="Hidden" end
                     end
                     if hidden then put(meta,"Revealed",1) end
                 end
@@ -176,6 +198,176 @@ function cards.exits(run,map,has,get,reveal)
     if #rows==0 or #rows>8 then return end
     cards.sort(rows)
     return rows
+end
+
+local function id(v) return key(v) or "" end
+local function number(v)
+    return type(v)=="number" and tostring(math.max(0,math.floor(v))) or ""
+end
+function cards.frame(run,GameState,stats,offer)
+    local hero,room=run.Hero,run.CurrentRoom
+    local held, left, used = {}, 0, 0
+    for _, trait in pairs(hero.Traits or {}) do
+        if type(trait) == "table" and id(trait.Name) ~= "" then held[#held+1] = trait.Name end
+    end
+    table.sort(held)
+    for _ in pairs(hero.LastStands or {}) do left = left + 1 end
+    for _, n in pairs(room.LastStandsUsed or {}) do used = used + n end
+    local history = run.LootChoiceHistory or {}
+    local pick = ""
+    if history[#history] then
+        for _, choice in pairs(history[#history].UpgradeChoices or {}) do
+            if tostring(choice.Chosen) == "true" then pick = id(choice.Name) end
+        end
+    end
+    local gold = number(GameState.Resources and GameState.Resources.Money or 0)
+    if stats then offer = stats .. "|" .. (offer or "none") end
+    return table.concat({number((GameState.CompletedRunsCache or #(GameState.RunHistory or {}))+1),
+        id(room.Name), number(run.RunDepthCache), number(run.GameplayTime),
+        number(hero.Health).."/"..number(hero.MaxHealth), number(left).."/"..number(hero.MaxLastStands),
+        number(hero.LastStandsUsed), number(used), gold, number(run.NumRerolls),
+        number(#history), pick, table.concat(held, ","), offer or "none"}, "|")
+end
+
+-- Keep counters outside the save and preserve the original callback results.
+function cards.meter(current, weapons, multiplier)
+    local observed, events
+    local initial={}
+    local function enable(name)
+        local groups={DamageEnemy={'Hits','Crits','Doubles','BlastHits','EnemyHP','ArmorDamage'}, DamageHero={'Wounds','Overkill'}, Heal={'Healed'}, ManaDelta={'Spent','Gained'}}
+        for _,k in ipairs(groups[name] or {}) do initial[k]=0 end
+    end
+    -- Match the additive stack to the exact hit. Nested procs can replace the last
+    -- calculation, so unmatched samples are ignored.
+    local calculated, stack
+    local function remember(hit, ...)
+        calculated, stack = hit, multiplier()
+        return ...
+    end
+    local function collectBase(hit, source)
+        local WeaponSets = weapons()
+        if hit ~= calculated or hit.EffectName or hit.PureDamage or hit.IgnoreFutureModifiers
+            or type(stack) ~= "number" or stack < 1 or stack > 100 or not WeaponSets then return end
+        calculated = nil
+        if source == "ProjectileTorchGhostExplosion" or source == "ProjectileTorchGhostLargeExplosion" then return end
+        local function record(slot, weapons)
+            for _, name in ipairs(weapons or {}) do
+                if name == hit.SourceWeapon then
+                    local amount = hit.DamageAmount
+                    local base = amount / stack
+                    local range = hit.DistanceToAttackerSquared
+                    events[slot] = (events[slot] or 0) + amount
+                    events[slot.."Base"] = (events[slot.."Base"] or 0) + base
+                    events[slot.."Samples"] = (events[slot.."Samples"] or 0) + 1
+                    if type(range) == "number" and range >= 0 then
+                        events[slot.."Ranged"] = (events[slot.."Ranged"] or 0) + amount
+                        if range <= 430 * 430 then
+                            events[slot.."Close"] = (events[slot.."Close"] or 0) + base
+                        end
+                    end
+                    return true
+                end
+            end
+        end
+        if not record("Attack", WeaponSets.HeroPrimaryWeapons) then
+            record("Special", WeaponSets.HeroSecondaryWeapons)
+        end
+    end
+    local function enemy(_, hit)
+        if not events or observed ~= current() or hit.AttackerTable ~= observed.Hero
+            or not hit.DamageAmount or hit.DamageAmount <= 0 then return end
+        events.Hits = events.Hits + 1
+        if not hit.PureDamage and not hit.HealthProtected and hit.DamageAmount < 50 then
+            events.Below50 = (events.Below50 or 0) + 1
+            events.Floor50 = (events.Floor50 or 0) + 50 - hit.DamageAmount
+        end
+        if hit.IsCrit then events.Crits = events.Crits + 1 end
+        if hit.IsDoubleDamage then events.Doubles = events.Doubles + 1 end
+        local source = hit.SourceProjectile
+        if source == "MassiveSlamBlast" or source == "MassiveSlamBlastCast"
+            or source == "HephSprintBlast" or source == "HephLeapBlast" then
+            events.BlastHits = events.BlastHits + 1
+        else
+            collectBase(hit, source)
+        end
+    end
+    local function incoming(victim, hit)
+        if not events or observed ~= current() or victim ~= observed.Hero then return end
+        local overkill = math.max(0, hit.OverkillAmount or 0)
+        events.Overkill = events.Overkill + overkill
+        if hit.PureDamage
+            or hit.HealthProtected or not hit.DamageAmount or hit.DamageAmount <= 0 then return end
+        events.Wounds = events.Wounds + 1
+        for i = 1, 4 do
+            local key = "Shave" .. i
+            events[key] = (events[key] or 0) + math.max(0, math.min(i, hit.DamageAmount - 1) - overkill)
+        end
+    end
+    local function magick(run, before)
+        if events and observed == run and run == current() and before then
+            local delta = run.Hero.Mana - before
+            events.Spent = events.Spent + math.max(0, -delta)
+            events.Gained = events.Gained + math.max(0, delta)
+        end
+    end
+    local function afterMana(run, before, ...)
+        pcall(magick, run, before)
+        return ...
+    end
+    -- Measure applied deltas after the callback, preserving nil and multiple results.
+    local function measured(healing)
+        local function record(session, unit, hp, armor)
+            if events == session and hp and unit.Health then
+                if healing then
+                    session.Healed = session.Healed + math.max(0, unit.Health - hp)
+                else
+                    session.EnemyHP = session.EnemyHP + math.max(0, hp - unit.Health)
+                    session.ArmorDamage = session.ArmorDamage + math.max(0, armor - (unit.HealthBuffer or 0))
+                end
+            end
+        end
+        local function finish(session, unit, hp, armor, ...)
+            pcall(record, session, unit, hp, armor)
+            return ...
+        end
+        return function(fn, unit, hit, ...)
+            if events and observed == current() and type(unit) == "table" and type(hit) == "table"
+                and ((healing and unit == observed.Hero) or (not healing and hit.AttackerTable == observed.Hero)) then
+                return finish(events, unit, unit.Health, unit.HealthBuffer or 0, fn(unit, hit, ...))
+            end
+            return fn(unit, hit, ...)
+        end
+    end
+
+    local function session(run)
+        if observed~=run then
+            observed,calculated=run,nil
+            events = run and {} or nil
+            if events then for k,v in pairs(initial) do events[k]=v end end
+        end
+        return events
+    end
+    local measure=measured(false)
+    return session, {
+        CalculateDamageMultipliers=function(fn,...)
+            local _,_,_,hit=...
+            return remember(hit,fn(...))
+        end,
+        DamageEnemy=function(fn,...)
+            pcall(enemy,...)
+            return measure(fn,...)
+        end,
+        DamageHero=function(fn,...)
+            pcall(incoming,...)
+            return fn(...)
+        end,
+        Heal=measured(true),
+        ManaDelta=function(fn,...)
+            local run=current()
+            local before=run and run.Hero and run.Hero.Mana
+            return afterMana(run,before,fn(...))
+        end
+    },enable
 end
 
 return cards

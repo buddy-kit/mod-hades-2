@@ -849,6 +849,15 @@ pub fn label(id: &str) -> String {
         "StackUpgrade" => "Pom of Power",
         "MoneyDrop" => "Gold",
         "Shop" => "Shop",
+        "StoreRewardRandomStack" => "Random Pom",
+        "RoomMoneyTripleDrop" => "Substantial Bounty",
+        "SpellDrop" => "Path of Stars",
+        "Story" => "Character encounter",
+        "WeaponPointsRareDrop" => "Nightmare · progression",
+        "MetaCardPointsCommonDrop" => "Ashes · progression",
+        "EchoDoubleShop" => "Gold Gold Gold",
+        "LowHealthLifestealBoon" => "Blood Spree",
+        "ElementalOlympianDamageBoon" => "Rallying Cry",
         _ => {
             for (g, names) in [
                 (

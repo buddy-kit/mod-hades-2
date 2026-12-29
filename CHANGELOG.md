@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- Desktop — Toggle Run History analysis with L3. Review health, Magick, room totals, likely purchases and recommendations recalculated at the cursor.
+- Desktop + In-game — Show relative exit and shop positions, Well prices, paired Chaos offers, Pom levels and temporary effects. Revealing Chaos exits is optional and disabled by default.
+- In-game — Weigh recent damage, protection, elemental requirements and Magick use. Compare baskets of affordable items and keep emergency protection first.
+- In-game — Record live events from the optional SteamOS observer. Update the observer and Bridge together.
+
 ### Fixed
 
 - Desktop + In-game — Separate raw damage, gate payments and capped attacker totals. Report usable Magick and identify chain lightning, Ω blades and urn damage.

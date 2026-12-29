@@ -21,6 +21,8 @@ local function clear()
 end
 
 local cards = dofile((_PLUGIN.plugins_mod_folder_path or "observer") .. "/details.lua")
+local session, handlers, enable=cards.meter(function() return game.CurrentRun end,
+    function() return game.WeaponSets end, function() return game.damageMultipliers end)
 local function id(value)
     if type(value) ~= "string" or not value:match("^[%w_]+$") then return "" end
     return value
@@ -49,7 +51,7 @@ local function combat(run)
     local row = table.concat({"c2", dealt, encode(run.DamageDealtByEnemiesRecord),
         encode(run.DamageTakenFromRecord), encode(run.WeaponsFiredRecord),
         stat(run.TotalDamageTaken, 10), stat(h.MaxMana), stat(h.Mana), stat(h.HealthBuffer)}, ",")
-    local events = cards.counters(h)
+    local events = cards.counters(h, session(run))
     if events then row = row .. "," .. encode(events) end
     local ok, available = pcall(game.GetHeroMaxAvailableMana)
     if ok and type(available) == "number" and h.MaxMana and available >= 0 and available <= h.MaxMana then
@@ -105,7 +107,7 @@ local function menu(screen, loot)
         rows[#rows + 1] = table.concat({name, id(data.Rarity or option.Rarity),
             id(data.TraitToReplace or option.TraitToReplace), (option.Blocked or blocked[i]) and "1" or "0"}, ",") .. (bonus ~= "" and "," .. bonus or "") .. extra
     end
-    if #rows < 2 or #rows > 8 then return end
+    if #rows < 1 or #rows > 8 then return end
     local btn = screen.Components.RerollButton
     local rolls = game.CurrentRun.NumRerolls
     if kind == "boon" and btn and btn.OnPressedFunctionName == "AttemptPanelReroll"
@@ -155,7 +157,10 @@ local function doors()
         if stamp and os and os.time then reveal = math.abs(os.time()-stamp)<6 end
     end
     local rows=cards.exits(game.CurrentRun,game.MapState,game.HasHeroTraitValue,game.GetLocation,reveal)
-    if rows then return snapshot("door",rows) end
+    if rows then
+        local gold=game.GetResourceAmount and game.GetResourceAmount("Money")
+        return snapshot("door",rows,gold and "gold,"..math.floor(gold))
+    end
 end
 
 local function refresh()
@@ -183,14 +188,42 @@ local function refresh()
     end
 end
 
+local recorded, lastFrame, sampled = nil, -1, -1
+local function record(now)
+    local run = game.CurrentRun
+    local body = request and request.body
+    if now-sampled < 0.4 and recorded == body then return end
+    sampled,recorded=now,body
+    local room = run and run.CurrentRoom
+    local value = "idle"
+    if game.GameState and run and run.Hero and room and run.RunDepthCache and not run.Cleared
+        and not run.Hero.IsDead and not game.CurrentHubRoom and room.RoomSetName~="Hub"
+        and not (game.HubRoomData and game.HubRoomData[room.Name]) then
+        local offer
+        if body then
+            local kind,rows=body:match("^([^|]+)|[^|]*|[^|]*|(.*)$")
+            if rows then offer=kind.."|"..rows:gsub("c2,[^|]*|",""):gsub("lives,[^|]*|","") end
+        end
+        value=cards.frame(run,game.GameState,combat(run),offer)
+    end
+    if value=="idle" and game.GameState and request then clear() end
+    if value==lastFrame or #value>16370 then return end
+    local f=io.open(dir.."buddy-frame-v1.txt","wb")
+    if f then
+        f:write("BUDDY2|"..value.."\n")
+        f:close()
+        lastFrame=value
+    end
+end
+
 local function draw()
-    if not pending then return end
     local now = ImGui.GetTime()
     if now - checked >= 0.1 then
         checked = now
-        if not pcall(refresh) then pcall(clear); return end
+        if pending and not pcall(refresh) then pcall(clear) end
+        pcall(record,now)
     end
-    if not message or message == "" or now - updated > 1 then return end
+    if not pending or not message or message == "" or now - updated > 1 then return end
     ImGui.SetNextWindowPos(12, 12)
     ImGui.SetNextWindowBgAlpha(0.90)
     local flags = ImGuiWindowFlags.NoDecoration + ImGuiWindowFlags.NoInputs
@@ -202,6 +235,9 @@ end
 local function install()
     local util = rom.mods["SGG_Modding-ModUtil"]
     util.once_loaded.game(function()
+        for name,handler in pairs(handlers) do
+            if type(game[name])=="function" and pcall(util.mod.Path.Wrap,name,handler) then enable(name) end
+        end
         local function hook(name, after)
             if not game[name] then return end
             util.mod.Path.Wrap(name, function(base, ...)

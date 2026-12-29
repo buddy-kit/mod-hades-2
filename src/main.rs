@@ -83,8 +83,6 @@ fn main() -> Result<()> {
         Some("--hud-preview") => mac_hud::preview()?,
         Some("--bridge") => {
             icons::cache::init_catalog();
-            let _recorder = (!args.iter().any(|a| a == "--once"))
-                .then(|| peers::background(false, Default::default()));
             bridge::serve(&args[1..])?
         }
         Some("--buddy-plugin-ui") => ui::serve()?,

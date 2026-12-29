@@ -229,6 +229,40 @@ impl Model<'_> {
             return None;
         }
         match id {
+            "LowHealthLifestealBoon" if attack + special > 0. => {
+                return protect(27, "Weapon healing at low HP".into());
+            }
+            "EchoDoubleShop" => {
+                return impact(
+                    40,
+                    "Possible bonus purchase".into(),
+                    "Value depends on your next shop purchase.".into(),
+                );
+            }
+            "BloodDropRevengeBoon" if event("Wounds").is_some_and(|v| v >= 3.) => {
+                return impact(
+                    24,
+                    "Blood drops".into(),
+                    "Damage taken can create blood drops.".into(),
+                );
+            }
+            "ElementalOlympianDamageBoon"
+                if o.metric("Have")
+                    .zip(o.metric("Requires"))
+                    .is_some_and(|(v, n)| v >= n) =>
+            {
+                return affinity(
+                    "Olympian effects",
+                    self.weight(&[
+                        "Hephaestus blasts",
+                        "Static Shock",
+                        "Power Surge",
+                        "Blitz",
+                        "Supporting Fire",
+                        "Cut Above",
+                    ]),
+                );
+            }
             "ElementalDamageFloorBoon" => {
                 let need = o.metric("Requires")?;
                 let have = o.metric("Have")?;
