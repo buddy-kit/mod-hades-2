@@ -41,6 +41,8 @@ fn sources() -> impl Iterator<Item = &'static str> {
         "Elementals",
         "Chaos",
         "Echo",
+        "Spell",
+        "Talent",
         "Store",
         "Arachne",
         "Circe",
@@ -83,6 +85,32 @@ fn pairs(path: &Path, key: &str, value: &str) -> Result<HashMap<String, String>>
     }
     Ok(map)
 }
+fn display_name(name: &str) -> Option<String> {
+    let mut plain = String::new();
+    let mut rest = name;
+    while let Some((text, tail)) = rest.split_once('{') {
+        plain.push_str(text);
+        let (tag, after) = tail.split_once('}')?;
+        if !matches!(tag, "#Echo1" | "#Echo2" | "#Prev") {
+            return None;
+        }
+        rest = after;
+    }
+    plain.push_str(rest);
+    (!plain.trim().is_empty() && !plain.contains('}')).then_some(plain)
+}
+
+#[test]
+fn echo_formatting_is_static_but_unresolved_variables_are_not() {
+    assert_eq!(
+        display_name("One {#Echo1}Two {#Prev}{#Echo2}Three").as_deref(),
+        Some("One Two Three")
+    );
+    for s in ["{#Echo1}", "{value}", "{#Prev", "bad}"] {
+        assert!(display_name(s).is_none());
+    }
+}
+
 pub fn catalog(root: &Path) -> Result<Catalog> {
     let labels = pairs(
         &root.join("Game/Text/en/TraitText.en.sjson"),
@@ -109,14 +137,12 @@ pub fn catalog(root: &Path) -> Result<Catalog> {
             }
             if let Some(icon) = quoted(line, "Icon")
                 && let Some(key) = id.take()
-                && let Some(name) = labels.get(key)
-                && !name.contains('{')
-                && !name.is_empty()
+                && let Some(name) = labels.get(key).and_then(|v| display_name(v))
             {
                 map.insert(
                     key.into(),
                     Trait {
-                        name: name.clone(),
+                        name,
                         source,
                         path: animations.get(icon).cloned().unwrap_or_default(),
                     },
