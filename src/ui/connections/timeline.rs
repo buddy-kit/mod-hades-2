@@ -355,7 +355,7 @@ impl Connections {
         let end = self.frames.len().saturating_sub(1);
         self.cursor.unwrap_or(end).min(end)
     }
-    fn seek(&mut self, where_to: Option<usize>, screen: &mut usize) {
+    pub(super) fn seek(&mut self, where_to: Option<usize>, screen: &mut usize) {
         self.cursor = where_to;
         if where_to.is_some() {
             self.pinned = true;
@@ -370,7 +370,10 @@ impl Connections {
         if self.frames.is_empty() {
             return;
         }
-        if let Some(at) = self.adjacent(by, |i| self.visible_event(i)) {
+        for _ in 0..by.unsigned_abs() {
+            let Some(at) = self.adjacent(by, |i| self.visible_event(i)) else {
+                break;
+            };
             self.seek(Some(at), screen);
         }
     }
@@ -581,10 +584,10 @@ impl Connections {
         if !ui.ctx().wants_keyboard_input() && !Popup::is_any_open(ui.ctx()) {
             let pressed = |key| ui.input(|s| s.key_pressed(key));
             if pressed(Key::ArrowLeft) {
-                self.step_event(-1, screen);
+                self.seek(Some(self.index().saturating_sub(1)), screen);
             }
             if pressed(Key::ArrowRight) {
-                self.step_event(1, screen);
+                self.seek(Some((self.index() + 1).min(end)), screen);
             }
             if pressed(Key::PageUp) {
                 self.step_offer(-1, screen);

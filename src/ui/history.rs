@@ -100,7 +100,8 @@ impl App {
             paper(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 if analysis {
-                    self.connections.analysis(ui, self.editor.book.selected());
+                    self.connections
+                        .analysis(ui, self.editor.book.selected(), &mut self.screen);
                 } else {
                     self.details(ui, &n);
                 }
@@ -119,58 +120,72 @@ impl App {
     }
     fn details(&mut self, ui: &mut Ui, n: &Night) {
         let t = super::connections::clock(n.seconds);
-        if n.health.is_some() || n.defiance.is_some() {
-            ui.horizontal_wrapped(|ui| {
-                if let Some([hp, max]) = n.health {
-                    ui.label(
-                        RichText::new(format!("Health  {hp}/{max}")).color(if hp <= max / 3 {
-                            GOLD
-                        } else {
-                            IVORY
-                        }),
-                    );
-                }
-                if let Some([left, max]) = n.defiance {
-                    ui.label(
-                        RichText::new(format!("Death Defiance  {left}/{max}"))
-                            .color(if left == 0 { GOLD } else { MINT }),
-                    );
-                }
-                if let Some(count) = n.spent_here.filter(|n| *n > 0) {
-                    ui.label(RichText::new(format!("{count} used this room")).color(GOLD));
-                }
-            });
-        }
-        if let Some(g) = &n.reward {
-            ui.label(format!("Room reward  ·  {g}"));
-        }
-        if let Some(pool) = &n.next_pool {
-            ui.label(format!("Next reward pool  ·  {pool}"));
-        }
-        if !n.exits.is_empty() {
-            ui.label(format!("Saved exits (partial)  ·  {}", n.exits.join(", ")));
-        }
         ui.horizontal_wrapped(|ui| {
-            for detail in [
-                n.outcome.to_owned(),
-                format!("Time  {t}"),
-                format!("Depth  {}", n.depth.map_or("—".into(), |d| d.to_string())),
-                format!("Fear  {}", n.fear.map_or("—".into(), |v| v.to_string())),
-                match n
-                    .live
-                    .as_ref()
-                    .map_or(n.screens.len(), |l| l.picks as usize)
-                {
-                    1 => "1 choice".into(),
-                    count => format!("{count} choices"),
-                },
-            ] {
-                ui.add(
-                    Button::new(detail)
-                        .fill(PANEL)
-                        .wrap_mode(TextWrapMode::Extend)
-                        .sense(Sense::hover()),
+            if let Some([hp, max]) = n.health {
+                ui.label(
+                    RichText::new(format!("Health  {hp}/{max}")).color(if hp <= max / 3 {
+                        GOLD
+                    } else {
+                        IVORY
+                    }),
                 );
+            }
+            if let Some([left, max]) = n.defiance {
+                ui.label(
+                    RichText::new(format!("Death Defiance  {left}/{max}")).color(if left == 0 {
+                        GOLD
+                    } else {
+                        MINT
+                    }),
+                );
+            }
+            if let Some(count) = n.spent_here.filter(|n| *n > 0) {
+                ui.label(RichText::new(format!("{count} used this room")).color(GOLD));
+            }
+            if let Some(c) = &n.combat {
+                if let Some((m, cap)) = c.mana.zip(c.available_mana.or(c.max_mana)) {
+                    ui.colored_label(LILAC, format!("Magick  {m}/{cap}"));
+                }
+                if let Some(a) = c.armor.filter(|a| *a > 0) {
+                    ui.label(format!("{a} Armor"));
+                }
+            }
+            if let Some(live) = &n.live {
+                if let Some(g) = live.gold {
+                    ui.colored_label(GOLD, format!("{g} gold"));
+                }
+                if let Some(r) = live.rolls {
+                    ui.label(format!("Rerolls  {r}"));
+                }
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            let mut context = vec![];
+            if !matches!(n.outcome.as_str(), "Checkpoint" | "Observed" | "") {
+                context.push(n.outcome.clone());
+            }
+            if n.seconds.is_some() {
+                context.push(t);
+            }
+            if let Some(d) = n.depth {
+                context.push(format!("Room {d}"));
+            }
+            if let Some(f) = n.fear {
+                context.push(format!("Fear {f}"));
+            }
+            let picks = n
+                .live
+                .as_ref()
+                .map_or(n.screens.len(), |l| l.picks as usize);
+            if picks > 0 {
+                context.push(if picks == 1 {
+                    "1 choice".into()
+                } else {
+                    format!("{picks} choices")
+                });
+            }
+            if !context.is_empty() {
+                ui.colored_label(MUTED, context.join("  ·  "));
             }
             if let Some(i) = PLANS.iter().position(|p| p.aspect == n.aspect)
                 && ui.button("Plan from night").clicked()
@@ -192,16 +207,21 @@ impl App {
             }
         });
         line(ui);
-        if let Some(live) = &n.live {
-            ui.horizontal_wrapped(|ui| {
-                if let Some(g) = live.gold {
-                    ui.label(format!("{g} gold"));
+        if let Some(live) = &n.live
+            && !live.last_pick.is_empty()
+        {
+            ui.label(format!("Last pick  ·  {}", label(&live.last_pick)));
+        }
+        if let Some(g) = &n.reward {
+            ui.label(format!("Room reward  ·  {g}"));
+        }
+        if n.next_pool.is_some() || !n.exits.is_empty() {
+            ui.collapsing("Checkpoint details", |ui| {
+                if let Some(pool) = &n.next_pool {
+                    ui.label(format!("Next reward pool  ·  {pool}"));
                 }
-                if let Some(r) = live.rolls {
-                    ui.label(format!("Rerolls  {r}"));
-                }
-                if !live.last_pick.is_empty() {
-                    ui.label(format!("Last pick  ·  {}", label(&live.last_pick)));
+                if !n.exits.is_empty() {
+                    ui.label(format!("Saved exits (partial)  ·  {}", n.exits.join(", ")));
                 }
             });
         }
@@ -252,18 +272,10 @@ fn combat(ui: &mut Ui, c: &crate::combat::Combat, room: Option<(f64, Option<f64>
             ui.label(format!("{raw:.0} raw"))
                 .on_hover_text("Game total including payments and overkill");
         }
-        if let Some(armor) = c.armor.filter(|a| *a > 0) {
-            ui.label(format!("{armor} Armor"));
-        }
-        if let Some((m, max)) = c.mana.zip(c.max_mana) {
-            if let Some(cap) = c.available_mana {
-                ui.label(format!(
-                    "{m}/{cap} Magick · {} primed",
-                    max.saturating_sub(cap)
-                ));
-            } else {
-                ui.label(format!("{m} Magick · {max} total"));
-            }
+        if let Some((max, cap)) = c.max_mana.zip(c.available_mana)
+            && max > cap
+        {
+            ui.label(format!("{} Magick primed", max - cap));
         }
     });
     if let Some((outgoing, incoming)) = room {

@@ -8,6 +8,8 @@ The overlay weighs your selected build against observed play. An estimate marked
 
 In **Run History**, the Damage section follows the timeline. It shows cumulative damage, sources, incoming damage and the change since the first sample in the current room. Matched menus preserve the advice shown before the pick. Unmatched choices use a build preview. Older recordings stay unchanged. Choose **Game saves** for counters still present in an existing checkpoint.
 
+Run History opens on **Key** events. Press R3 to cycle **Key**, **Offers**, **Marks** and **All**. Left and right on the D-pad respect that filter. Keyboard arrows and playback still reach every sample. Up and down jump between offers, or rooms in Analysis. Select a room heading or a point on the chart to seek. Back closes Analysis before returning to the latest event.
+
 Use **Analysis** or press the left stick (L3) in a recording to see health and Magick, build goals and room changes up to the cursor. Recorded advice stays intact. The comparison uses the current advisor and a matching selected build. Damage since a pick includes other effects. A likely purchase requires a matching item disappearance and gold delta. A damage source during a Death Defiance interval may include other hits.
 
 Exit directions are relative to the other objects in room coordinates. To see masked rewards when the game exposes them, enable **Settings → Hades II → Reveal Chaos exits** on the gaming device before launch. This is off by default. Revealed information can appear in shared recordings. Shop recommendations combine visible gold prices with build and survival priorities. Check the list again after each purchase.
