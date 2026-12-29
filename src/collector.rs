@@ -81,6 +81,7 @@ pub struct Snapshot {
     pub night: Option<Night>,
     pub review: Option<Instant>,
     pub stream: Option<(Instant, Night)>,
+    waiting: std::collections::VecDeque<(Instant, u32, Night)>,
     window: crate::combat::Window,
     pub checkpoint_active: bool,
 }
@@ -107,6 +108,7 @@ impl Snapshot {
                 .zip(night.as_ref())
                 .is_some_and(|(a, b)| crate::recordings::rolled_back(a, b));
         if !same {
+            self.waiting.clear();
             if self.slot != Some(0) {
                 self.stream = None;
                 self.window = Default::default();
@@ -198,6 +200,34 @@ fn attach(n: &mut Night, base: &Night) -> bool {
     true
 }
 
+// Offers can arrive between the room transition and the next save poll.
+pub fn reconcile(feed: &Feed, recorder: Option<&mut crate::recordings::Recorder>) {
+    let mut snap = feed.lock().unwrap();
+    let mut waiting = std::mem::take(&mut snap.waiting);
+    let Some(rec) = recorder else { return };
+    let Some(base) = snap.night.as_ref() else {
+        return;
+    };
+    let (slot, base) = (snap.slot, base.clone());
+    while let Some((at, s, mut n)) = waiting.pop_front() {
+        if at.elapsed() > std::time::Duration::from_secs(3)
+            || slot != Some(s)
+            || n.number != base.number
+        {
+            continue;
+        }
+        if attach(&mut n, &base) {
+            drop(snap);
+            if let Err(e) = rec.event(s, &n) {
+                eprintln!("Recording delayed event: {e}");
+            }
+            snap = feed.lock().unwrap();
+        } else if n.depth > base.depth {
+            snap.waiting.push_back((at, s, n));
+        }
+    }
+}
+
 pub fn receive(
     feed: &Feed,
     recorder: Option<&mut crate::recordings::Recorder>,
@@ -207,6 +237,7 @@ pub fn receive(
     let mut snap = feed.lock().unwrap();
     let crate::live::Update::Frame(mut n) = update else {
         snap.window = Default::default();
+        snap.waiting.clear();
         snap.stream = None;
         return;
     };
@@ -225,6 +256,25 @@ pub fn receive(
             recent.as_ref(),
         );
     }
+    if slot.is_none()
+        && recorder.is_some()
+        && let (Some(s), Some(base)) = (snap.slot, &snap.night)
+        && s != 0
+        && base.number == n.number
+        && base.depth.and_then(|d| d.checked_add(1)) == n.depth
+        && n.live
+            .as_ref()
+            .is_some_and(|l| l.prompt.is_some() || !l.last_pick.is_empty())
+        && snap
+            .waiting
+            .back()
+            .is_none_or(|(_, _, old)| old.live != n.live || old.depth != n.depth)
+    {
+        if snap.waiting.len() >= 16 {
+            snap.waiting.pop_front();
+        }
+        snap.waiting.push_back((now, s, (*n).clone()));
+    }
     snap.stream = Some((now, (*n).clone()));
     drop(snap);
     if let (Some(rec), Some(slot)) = (recorder, slot)
@@ -234,6 +284,61 @@ pub fn receive(
     }
 }
 
+#[test]
+fn delayed_offer_requires_matching_checkpoint_and_never_resurrects_hud() -> Result<()> {
+    use crate::{
+        live::{State, Update},
+        recordings,
+    };
+    let home = tempfile::tempdir()?;
+    let feed = Feed::default();
+    let mut rec = recordings::Recorder::open(home.path())?;
+    let mut n = Night {
+        number: 8,
+        depth: Some(2),
+        outcome: "Checkpoint".into(),
+        ..Default::default()
+    };
+    feed.lock().unwrap().observe(1, Some(n.clone()), true);
+    n.depth = Some(3);
+    n.room_id = "F_Example".into();
+    for room in ["F_Other", "F_Example", "F_Example"] {
+        let live = State {
+            room: room.into(),
+            prompt: Some(Default::default()),
+            ..Default::default()
+        };
+        receive(
+            &feed,
+            Some(&mut rec),
+            Update::Frame(Box::new(Night {
+                live: Some(live),
+                ..n.clone()
+            })),
+        );
+    }
+    rec.observe(
+        1,
+        &Profile {
+            current: Some(n.clone()),
+            ..Default::default()
+        },
+    )?;
+    feed.lock().unwrap().observe(1, Some(n), true);
+    reconcile(&feed, Some(&mut rec));
+    reconcile(&feed, Some(&mut rec));
+    receive(&feed, Some(&mut rec), Update::Clear);
+    assert!(feed.lock().unwrap().stream.is_none());
+    drop(rec);
+    let path = fs::read_dir(recordings::library(home.path()).originals)?
+        .next()
+        .unwrap()?
+        .path();
+    let rows = recordings::read(&fs::File::open(path)?)?;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[1].live.as_ref().unwrap().room, "F_Example");
+    Ok(())
+}
 #[test]
 fn exclude_unrelated_and_duplicate_observations() -> Result<()> {
     use crate::{live::State, recordings};

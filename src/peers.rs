@@ -274,17 +274,22 @@ pub fn watch(
             }
             match watch.poll() {
                 Ok(Some((slot, p))) => {
+                    let active = !watch.predates(start);
+                    let mut recorded = true;
                     if let Some(rec) = &mut recorder {
                         if first && watch.predates(start) {
                             rec.prime(slot, &p);
                         } else if let Err(e) = rec.observe(slot, &p) {
                             eprintln!("Recorder: {e}");
+                            watch = Default::default();
+                            recorded = false;
                         }
                         first = false;
                     }
-                    feed.lock()
-                        .unwrap()
-                        .observe(slot, p.current, !watch.predates(start));
+                    feed.lock().unwrap().observe(slot, p.current, active);
+                    if recorded {
+                        crate::collector::reconcile(&feed, recorder.as_mut());
+                    }
                 }
                 Err(_) => {
                     watch = crate::collector::Watch::default();
@@ -317,10 +322,20 @@ pub fn watch(
                 }
             };
             if stop {
+                if let Some(events) = &events {
+                    for update in events.try_iter().take(128) {
+                        crate::collector::receive(&feed, recorder.as_mut(), update);
+                    }
+                }
                 if let Some(rec) = &mut recorder
                     && let Ok(Some((slot, p))) = watch.poll()
                 {
-                    let _ = rec.observe(slot, &p);
+                    if let Err(e) = rec.observe(slot, &p) {
+                        eprintln!("Final checkpoint: {e}");
+                    } else {
+                        feed.lock().unwrap().observe(slot, p.current, true);
+                        crate::collector::reconcile(&feed, Some(rec));
+                    }
                 }
                 break;
             }
