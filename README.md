@@ -8,6 +8,10 @@ The overlay weighs your selected build against observed play. An estimate marked
 
 In **Run History**, the Damage section follows the timeline. It shows cumulative damage, sources, incoming damage and the change since the first sample in the current room. Matched menus preserve the advice shown before the pick. Unmatched choices use a build preview. Older recordings stay unchanged. Choose **Game saves** for counters still present in an existing checkpoint.
 
+Use **Analysis** or press the left stick (L3) in a recording to see health and Magick, build goals and room changes up to the cursor. Recorded advice stays intact. The comparison uses the current advisor and a matching selected build. Damage since a pick includes other effects. A likely purchase requires a matching item disappearance and gold delta. A damage source during a Death Defiance interval may include other hits.
+
+Exit directions are relative to the other objects in room coordinates. To see masked rewards when the game exposes them, enable **Settings → Hades II → Reveal Chaos exits** on the gaming device before launch. This is off by default. Revealed information can appear in shared recordings. Shop recommendations combine visible gold prices with build and survival priorities. Check the list again after each purchase.
+
 ## Try it
 
 With Buddy 0.3.0 installed, unpack the matching local test archive and run `sh install-test.sh` inside it. Launch Buddy and open **Games → Hades II**. Its optional **Auto-start** checkbox opens the viewer when Buddy detects the game. It does not configure a Steam launch wrapper. If the viewer is already open, use **Games → Hades II → Versions**, select the installed preview and choose **Open**. After upgrading the Buddy application itself, reopen Buddy to load the new host. To remove the preview, quit Buddy and move only the hades2 plugin directory out of its plugins folder. This leaves your game and saves in place.
