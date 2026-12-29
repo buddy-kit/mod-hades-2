@@ -157,7 +157,28 @@ pub fn catalog(root: &Path) -> Result<Catalog> {
         "Name",
         "FilePath",
     ) {
+        let mut reward = |id: &str, animation: &str, frame: &str| {
+            if let Some(path) = items.get(animation) {
+                map.insert(
+                    id.to_owned(),
+                    Trait {
+                        name: crate::plans::label(id),
+                        source: "Reward",
+                        path: format!("{path}{frame}"),
+                    },
+                );
+            }
+        };
+        for god in GODS {
+            reward(
+                &format!("{god}Upgrade"),
+                &format!("BoonDrop{god}Preview"),
+                "",
+            );
+        }
         for (id, animation) in [
+            ("Story", "StoryPreview"),
+            ("TalentDrop", "TalentDropPreview"),
             ("MaxHealthDrop", "RoomRewardMaxHealthDropPreview"),
             ("MaxManaDrop", "MaxManaDrop_Preview"),
             ("EmptyMaxHealth", "EmptyMaxHealthPreview"),
@@ -170,17 +191,31 @@ pub fn catalog(root: &Path) -> Result<Catalog> {
             ("MoneyDrop", "MoneyDropPreview"),
             ("TrialUpgrade", "ChaosPreview"),
         ] {
-            if let Some(path) = items.get(animation) {
-                map.insert(
-                    id.into(),
-                    Trait {
-                        name: crate::plans::label(id),
-                        source: "Reward",
-                        path: path.clone(),
-                    },
-                );
-            }
+            reward(id, animation, "");
         }
+        // The animation points at a sequence. Use a single local atlas entry.
+        for id in [
+            "RoomRewardHealDrop",
+            "MetaCardPointsCommonDrop",
+            "MetaCurrencyDrop",
+            "WeaponPointsRareDrop",
+            "MixerFBossDrop",
+            "MixerGBossDrop",
+            "MixerHBossDrop",
+            "MixerIBossDrop",
+            "MixerNBossDrop",
+            "MixerOBossDrop",
+            "MixerPBossDrop",
+            "MixerQBossDrop",
+        ] {
+            reward(id, id, "0001");
+        }
+        reward(
+            "StoreRewardRandomStack",
+            "RandomStackPreview",
+            r"\PomSlice0001",
+        );
+        reward("ArmorBoost", "ArmorBoostPreview", r"\ArmorBoost0001");
     }
     Ok(map)
 }
