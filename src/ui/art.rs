@@ -192,7 +192,11 @@ fn sprite_id(id: &str) -> &str {
         "RoomRewardMaxHealthTrait" | "MaxHealthDropBig" => "MaxHealthDrop",
         "RoomRewardEmptyMaxHealthTrait" => "EmptyMaxHealth",
         "RoomRewardMaxManaTrait" | "MaxManaDropBig" => "MaxManaDrop",
-        "RoomMoneyDrop" => "MoneyDrop",
+        "RoomMoneyDrop" | "RoomMoneyBigDrop" | "RoomMoneyTripleDrop" => "MoneyDrop",
+        "HealBigDrop" | "HealDropRange" => "RoomRewardHealDrop",
+        "MetaCurrencyBigDrop" => "MetaCurrencyDrop",
+        "MetaCardPointsCommonBigDrop" => "MetaCardPointsCommonDrop",
+        "MinorTalentDrop" => "TalentDrop",
         "StackUpgradeBig" => "StackUpgrade",
         _ => id,
     }
@@ -211,6 +215,8 @@ fn loadout_uses_reward_textures_without_changing_trait_names() {
                     "HadesAndPersephoneKeepsake",
                     "Jeweled Pom",
                 ),
+                ("HealBigDrop", "RoomRewardHealDrop", "Large heal"),
+                ("RoomMoneyTripleDrop", "MoneyDrop", "Substantial Bounty"),
                 ("RoomRewardMaxHealthTrait", "MaxHealthDrop", "Max Health"),
                 ("RoomRewardMaxManaTrait", "MaxManaDrop", "Max Magick"),
             ] {

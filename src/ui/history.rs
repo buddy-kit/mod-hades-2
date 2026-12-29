@@ -49,6 +49,32 @@ pub(super) fn run_heading(ui: &mut Ui, n: &Night) {
     );
 }
 
+fn loadout_item(id: &str) -> bool {
+    if id.starts_with("Dummy") {
+        return false;
+    }
+    if let Some(t) = crate::icons::CATALOG.get().and_then(|c| c.get(id)) {
+        return !matches!(t.source, "Reward" | "Aspect");
+    }
+    ["Boon", "Keepsake", "Trait", "Blessing", "Curse", "Talent"]
+        .iter()
+        .any(|suffix| id.ends_with(suffix))
+}
+
+#[test]
+fn filter_loadout_includes_chaos_without_display_helpers() {
+    for id in [
+        "ChaosHiddenRoomRewardCurse",
+        "ChaosDoorHealBlessing",
+        "RoomRewardMaxManaTrait",
+    ] {
+        assert!(loadout_item(id));
+    }
+    for id in ["DummyBloodDisplayBoon", "VanillaState", "AirEssence"] {
+        assert!(!loadout_item(id));
+    }
+}
+
 impl App {
     pub(super) fn history(&mut self, ui: &mut Ui, short: bool) {
         if ui.ctx().content_rect().width() < 700. && ui.button("‹ Runs").clicked() {
@@ -232,11 +258,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Loadout").font(heading(19.)).color(GOLD));
             let mut count = 0;
-            for k in n
-                .traits
-                .iter()
-                .filter(|k| k.ends_with("Boon") || k.ends_with("Keepsake") || k.ends_with("Trait"))
-            {
+            for k in n.traits.iter().filter(|k| loadout_item(k)) {
                 count += 1;
                 let (r, response) = ui.allocate_exact_size(Vec2::splat(35.), Sense::hover());
                 icon(ui, k, r, LINE);
