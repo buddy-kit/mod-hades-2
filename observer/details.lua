@@ -54,12 +54,17 @@ function cards.offer(run, button, opt, loot, kind)
                 level = held.StackNum + (loot.StackNum or 1)
             end
             local rarity = held.RarityUpgradeData
-            if rarity and type(rarity.Uses) == "number" and (not rarity.LootName or rarity.LootName == loot.Name) then
+            if type(rarity)=="table" and type(rarity.Uses)=="number"
+                and (rarity.LootName and rarity.LootName==loot.Name or
+                    not rarity.LootName and (loot.GodLoot or loot.TreatAsGodLootByShops)) then
                 upgrades = upgrades + rarity.Uses
             end
         end
     end
-    if upgrades > 0 then put(t,"Rarify",upgrades) end
+    local controls=button.Screen and button.Screen.Components
+    if upgrades>0 and controls and controls.RarifyButton and controls.RarifyButton.Visible then
+        put(t,"Rarify",upgrades)
+    end
     if level and level > 0 then put(t, "Level", level) end
     local req = data.ActivationRequirements and data.ActivationRequirements[1]
     if req and (not req.Comparison or req.Comparison==">=") then

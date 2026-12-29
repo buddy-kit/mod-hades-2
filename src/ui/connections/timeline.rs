@@ -178,12 +178,29 @@ impl Connections {
             .as_ref()?
             .extension()
             .is_some_and(|e| e == "archive");
-        for i in [at, at + 1] {
-            if i == 0 || i > at && !archived {
+        let after = if archived {
+            (at + 1..self.frames.len()).find(|&i| {
+                let frame = &self.frames[i];
+                frame.number != current.number
+                    || frame.depth != current.depth
+                    || frame.live.as_ref().is_some_and(|s| {
+                        !same_offer(current, frame)
+                            || current.live.as_ref().is_none_or(|l| l.picks != s.picks)
+                    })
+            })
+        } else {
+            None
+        };
+        for i in [Some(at), after].into_iter().flatten() {
+            if i == 0 {
                 continue;
             }
-            let n = self.frames.get(i)?;
-            let previous = &self.frames[i - 1];
+            let n = &self.frames[i];
+            let previous = if i == at {
+                &self.frames[i - 1]
+            } else {
+                current
+            };
             if !same_offer(previous, n)
                 && !(i > at
                     && previous.number == n.number
@@ -193,14 +210,15 @@ impl Connections {
             {
                 continue;
             }
-            let live = n.live.as_ref()?;
-            if previous.live.as_ref()?.picks.checked_add(1) == Some(live.picks) {
-                let mut matching = menu
-                    .decision
-                    .options
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, o)| !o.blocked && o.id == live.last_pick);
+            let Some((prev, live)) = previous.live.as_ref().zip(n.live.as_ref()) else {
+                continue;
+            };
+            if prev.picks.checked_add(1) == Some(live.picks) {
+                let mut matching = menu.decision.options.iter().enumerate().filter(|(_, o)| {
+                    !o.blocked
+                        && (o.id == live.last_pick
+                            || o.details.get("Curse") == Some(&live.last_pick))
+                });
                 let (index, _) = matching.next()?;
                 return matching.next().is_none().then_some(index);
             }
@@ -817,6 +835,9 @@ fn offer_navigation_groups_picks_and_preserves_rerolls() {
     c.step_offer(1, &mut screen);
     assert_eq!(c.index(), 3);
     assert_eq!(c.pick_badge(), Some(1));
+    c.frames.insert(4, c.frames[3].clone());
+    assert_eq!(c.pick_badge(), Some(1));
+    c.frames.remove(4);
     c.active = Some("night-sample12.jsonl".into());
     assert_eq!(c.pick_badge(), None);
     c.step_event(1, &mut screen);

@@ -206,6 +206,7 @@ local function record(now)
         end
         value=cards.frame(run,game.GameState,combat(run),offer)
     end
+    if value=="idle" and game.GameState and request then clear() end
     if value==lastFrame or #value>16370 then return end
     local f=io.open(dir.."buddy-frame-v1.txt","wb")
     if f then

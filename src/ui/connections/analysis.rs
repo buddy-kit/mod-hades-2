@@ -13,7 +13,7 @@ fn menu(n: &Night) -> Option<&Prompt> {
 }
 
 fn purchase(a: &Night, b: &Night) -> Option<String> {
-    if a.number != b.number || a.depth != b.depth {
+    if a.number != b.number || a.depth != b.depth || a.depth.is_none() {
         return None;
     }
     let x = &menu(a)?.decision;
@@ -375,10 +375,20 @@ fn private_archive_analysis() -> anyhow::Result<()> {
         "{} samples · {offers} replayed menus · {receipts:?}",
         rows.len()
     );
-    let view = Connections {
+    let mut view = Connections {
+        active: Some("night-replay.archive".into()),
         frames: rows,
         ..Default::default()
     };
+    let mut picks = std::collections::BTreeSet::new();
+    for i in 0..view.frames.len() {
+        view.cursor = Some(i);
+        if view.pick_badge().is_some() {
+            picks.insert(view.frames[i].live.as_ref().unwrap().picks);
+        }
+    }
+    eprintln!("{} distinct matched menu positions", picks.len());
+    view.cursor = None;
     let ctx = Context::default();
     crate::ui::art::setup(&ctx);
     let _ = ctx.run(RawInput::default(), |ctx| {
