@@ -107,7 +107,69 @@ fn curses(held: &[String]) -> usize {
         .collect::<BTreeSet<_>>()
         .len()
 }
+type Scored = (i32, std::cmp::Reverse<u32>, usize, String);
+
+fn purchase_group(id: &str) -> &str {
+    match id {
+        "LastStandDrop" | "LastStandShopItem" => "revive",
+        "RoomRewardHealDrop" | "HealBigDrop" | "HealDropRange" => "heal",
+        _ => id,
+    }
+}
+
 impl Decision {
+    // At most one purchase per effect. Cost is untrusted, so index by bounded score.
+    fn basket(&self, scored: &[Scored], budget: u32) -> Option<(u32, Vec<usize>)> {
+        use std::collections::BTreeMap;
+        let mut groups = BTreeMap::<_, Vec<usize>>::new();
+        let mut required = None;
+        for (i, (points, _, row, _)) in scored.iter().enumerate().rev() {
+            if *points <= 0 {
+                continue;
+            }
+            let id = &self.options[*row].id;
+            let group = purchase_group(id);
+            if *points >= 145
+                && (matches!(group, "heal" | "revive") || id.starts_with("MaxHealthDrop"))
+            {
+                required.get_or_insert(group);
+            }
+            groups.entry(group).or_default().push(i);
+        }
+        let mut choices = BTreeMap::from([(0, (0u32, 0u32))]);
+        for (group, rows) in groups {
+            let mut next = if required == Some(group) {
+                BTreeMap::new()
+            } else {
+                choices.clone()
+            };
+            for i in rows {
+                let (points, price, _, _) = scored[i];
+                for (&value, &(spent, mask)) in &choices {
+                    let Some(cost) = spent.checked_add(price.0).filter(|c| *c <= budget) else {
+                        continue;
+                    };
+                    let entry = next
+                        .entry(value + points)
+                        .or_insert((cost, mask | (1 << i)));
+                    if cost < entry.0 {
+                        *entry = (cost, mask | (1 << i));
+                    }
+                }
+            }
+            choices = next;
+        }
+        let (_, (cost, mask)) = choices.pop_last()?;
+        let mut indices: Vec<_> = (0..scored.len())
+            .rev()
+            .filter(|i| mask & (1 << i) != 0)
+            .collect();
+        if let Some(key) = required {
+            indices.sort_by_key(|i| purchase_group(&self.options[scored[*i].2].id) != key);
+        }
+        (!indices.is_empty()).then_some((cost, indices))
+    }
+
     pub fn selected(&self) -> Result<&'static Plan<'static>> {
         PLANS
             .iter()
@@ -176,7 +238,10 @@ impl Decision {
                 let (points, reason) = if self.kind == Kind::Door
                     || (self.kind == Kind::Shop
                         && (o.id.ends_with("Upgrade")
-                            || o.id == "StoreRewardRandomStack"
+                            || matches!(
+                                o.id.as_str(),
+                                "StoreRewardRandomStack" | "LastStandShopItem"
+                            )
                             || o.metric("Well") == Some(1)
                             || o.id.contains("Drop")
                             || o.id.starts_with("StackUpgrade")))
@@ -233,40 +298,7 @@ impl Decision {
         scored.sort_by_key(|x| (x.0, x.1));
         if self.kind == Kind::Shop && !scored.is_empty() {
             let budget = self.gold.unwrap_or(0);
-            let mut best = None;
-            // Keep emergency healing and the last revive ahead of optional bundles.
-            let mandatory = scored.last().is_some_and(|s| s.0 >= 145);
-            let n = scored.len();
-            let subsets = if n <= 12 { 1usize << n } else { 2 };
-            for bits in 1..subsets {
-                let mask = if n > 12 { 1usize << (n - 1) } else { bits };
-                if mandatory && mask & (1 << (n - 1)) == 0 {
-                    continue;
-                }
-                let mut basket = vec![];
-                let mut sum = 0u64;
-                let mut value = 0;
-                let mut ids = BTreeSet::new();
-                for (j, (points, price, i, _)) in scored.iter().enumerate().rev() {
-                    if mask & (1 << j) == 0 || *points <= 0 || !ids.insert(&self.options[*i].id) {
-                        continue;
-                    }
-                    sum += u64::from(price.0);
-                    if sum > u64::from(budget) {
-                        break;
-                    }
-                    value += points;
-                    basket.push(j);
-                }
-                if sum > u64::from(budget) || basket.is_empty() {
-                    continue;
-                }
-                let rank = (value, std::cmp::Reverse(sum));
-                if best.as_ref().is_none_or(|(prev, _)| rank > *prev) {
-                    best = Some((rank, basket))
-                }
-            }
-            let Some(((_, cost), items)) = best else {
+            let Some((cost, items)) = self.basket(&scored, budget) else {
                 return Ok(None);
             };
             let (_, price, index, mut reason) = scored[items[0]].clone();
@@ -274,7 +306,7 @@ impl Decision {
                 let (_, price, i, _) = scored[*j];
                 reason.push_str(&format!(" + {} ({}g)", label(&self.options[i].id), price.0));
             }
-            reason.push_str(&format!(" · {} gold left", u64::from(budget) - cost.0));
+            reason.push_str(&format!(" · {} gold left", budget - cost));
             let id = &self.options[index].id;
             let mut title = label(id);
             if self.options.iter().filter(|o| o.id == *id).count() > 1 {

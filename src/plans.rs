@@ -764,7 +764,7 @@ pub fn label(id: &str) -> String {
         "OmegaDelayedDamageBoon" => "Cut Above",
         "HermesUpgrade" => "Hermes",
         "Hidden" => "Hidden reward",
-        "LastStandDrop" => "Death Defiance",
+        "LastStandDrop" | "LastStandShopItem" => "Death Defiance",
         "HealBigDrop" => "Large heal",
         "RoomRewardHealDrop" | "HealDropRange" => "Healing",
         "MaxHealthDropBig" => "Large Centaur Heart",

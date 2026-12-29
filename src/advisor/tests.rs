@@ -419,3 +419,36 @@ fn gate_advice_uses_known_health_after_payment_and_never_uses_armor() {
     p.evaluate(None, Some([0, 3]), None, None);
     assert_eq!(p.best.unwrap().index, 1);
 }
+
+#[test]
+fn large_shop_takes_one_revive_and_one_heal_without_overflow() {
+    let mut ids = vec![
+        "LastStandDrop",
+        "LastStandShopItem",
+        "RoomRewardHealDrop",
+        "HealBigDrop",
+    ];
+    ids.resize(32, "MaxManaDrop");
+    let mut d = decision("moros", Kind::Shop, &[], &ids);
+    d.health = Some([15, 80]);
+    d.gold = Some(100);
+    d.prices = vec![60, 50, 45, 40];
+    d.prices.resize(32, 10);
+    let list = d
+        .rank_with_defiance(d.selected().unwrap(), Some([0, 2]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(list.index, 1);
+    assert!(
+        list.reason.contains("Large heal")
+            && list.reason.contains("Soul Tonic")
+            && list.reason.contains("0 gold left")
+    );
+    d.prices.fill(u32::MAX);
+    d.gold = Some(u32::MAX);
+    let only = d
+        .rank_with_defiance(d.selected().unwrap(), Some([0, 2]))
+        .unwrap()
+        .unwrap();
+    assert!(!only.reason.contains(" + "));
+}

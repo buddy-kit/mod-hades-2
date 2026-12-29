@@ -201,7 +201,7 @@ impl Prompt {
         }
         if let Some(cost) = self.health_costs.get(i).copied().flatten() {
             tags.push(match d.health {
-                Some([hp, _]) if cost > 0 => {
+                Some([hp, _]) if cost > 0 && !o.blocked => {
                     format!("{cost} HP · {} left", hp.saturating_sub(cost))
                 }
                 _ => format!("{cost} HP"),
