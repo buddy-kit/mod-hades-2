@@ -17,6 +17,31 @@ pub(super) struct Editor {
     pub deity: usize,
     input: String,
     confirm: bool,
+    priority: Option<String>,
+    browse: Browse,
+    pub shift: isize,
+    pub focus_save: bool,
+    pub focus_catalog: bool,
+}
+#[derive(Default, Copy, Clone, PartialEq)]
+enum Browse {
+    #[default]
+    All,
+    Fits,
+    Core,
+    Support,
+}
+impl Browse {
+    fn shows(self, b: &Build, id: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::Fits => {
+                b.replacing(id).is_none() && !b.boons.iter().any(|k| k == id) && b.boons.len() < 8
+            }
+            Self::Core => goal_slot(id).is_some(),
+            Self::Support => goal_slot(id).is_none(),
+        }
+    }
 }
 #[derive(Default, Clone)]
 pub(super) struct Filters {
@@ -37,6 +62,19 @@ impl Editor {
                 notice: format!("Could not open builds. Saving disabled. {e}"),
                 ..Default::default()
             },
+        }
+    }
+    fn start(&mut self, build: Build, editing: Option<usize>) {
+        self.draft = Some(build);
+        self.editing = editing;
+        self.confirm = false;
+        self.priority = None;
+        self.browse = Browse::All;
+        self.shift = 0;
+        self.focus_save = false;
+        self.focus_catalog = true;
+        if !self.locked {
+            self.notice.clear();
         }
     }
     pub fn count(&self) -> usize {
@@ -224,9 +262,7 @@ impl App {
                 .collect();
             b.hammers = p.hammers.iter().map(|s| s.to_string()).collect();
         }
-        self.editor.editing = None;
-        self.editor.draft = Some(b);
-        self.editor.confirm = false;
+        self.editor.start(b, None);
         self.tab = Tab::Editor;
     }
     pub fn build_actions(&mut self, ui: &mut Ui) {
@@ -239,9 +275,7 @@ impl App {
             }
             if let Some(b) = self.editor.book.selected() {
                 if ui.button("Edit build").clicked() {
-                    self.editor.draft = Some(b.clone());
-                    self.editor.editing = self.editor.book.active;
-                    self.editor.confirm = false;
+                    self.editor.start(b.clone(), self.editor.book.active);
                     self.tab = Tab::Editor;
                 }
             } else if ui.button("Copy path").clicked() {
@@ -272,7 +306,12 @@ impl App {
                     .char_limit(32)
                     .hint_text("Build name"),
             );
-            if ui.button(RichText::new("Save & use").color(MINT)).clicked() {
+            let save = ui.button(RichText::new("Save & use").color(MINT));
+            if std::mem::take(&mut self.editor.focus_save) {
+                save.request_focus();
+                save.scroll_to_me(Some(Align::Center));
+            }
+            if save.clicked() {
                 let mut book = self.editor.book.clone();
                 let i = self.editor.editing.unwrap_or(book.builds.len());
                 if i == book.builds.len() {
@@ -342,41 +381,69 @@ impl App {
         let w = (width + 8.) / cols - 8.;
         ui.horizontal_wrapped(|ui| {
             ui.label(
-                RichText::new(format!("Priority  ·  {} / 8", b.boons.len()))
-                    .font(heading(19.))
-                    .color(MINT),
+                RichText::new(format!(
+                    "Priority  ·  {} / 8   ·   Hammers  {} / 2",
+                    b.boons.len(),
+                    b.hammers.len()
+                ))
+                .font(heading(19.))
+                .color(MINT),
             );
             ui.label(
-                RichText::new(
-                    "Pick in order. Select again to remove. A new core replaces its slot.",
-                )
-                .size(14.)
-                .color(MUTED),
+                RichText::new("Select a goal to move or remove it.")
+                    .size(14.)
+                    .color(MUTED),
             );
         });
         ui.horizontal_wrapped(|ui| {
-            for (i, id) in b.boons.clone().iter().enumerate() {
-                if card(
-                    ui,
-                    id,
-                    &format!("{}   {}", i + 1, goal_slot(id).unwrap_or("Support")),
-                    true,
-                    w,
-                )
-                .clicked()
-                {
-                    b.toggle(id, false)
-                }
-            }
-            for id in b.hammers.clone() {
-                if card(ui, &id, "Hammer", true, w).clicked() {
-                    b.toggle(&id, true)
+            for (items, kind) in [(&b.boons, "Support"), (&b.hammers, "Hammer")] {
+                for (i, id) in items.iter().enumerate() {
+                    let selected = self.editor.priority.as_ref() == Some(id);
+                    let response = card(
+                        ui,
+                        id,
+                        &format!("{}   {}", i + 1, goal_slot(id).unwrap_or(kind)),
+                        selected,
+                        w,
+                    );
+                    if response.clicked() {
+                        self.editor.priority = (!selected).then(|| id.clone());
+                    }
                 }
             }
             if b.boons.is_empty() {
                 ui.label(RichText::new(PLANS[index].play).color(IVORY));
             }
         });
+        let mut shift = std::mem::take(&mut self.editor.shift);
+        if let Some(id) = self.editor.priority.clone() {
+            let hammer = b.hammers.contains(&id);
+            let list = if hammer { &b.hammers } else { &b.boons };
+            if let Some(i) = list.iter().position(|v| v == &id) {
+                let mut remove = false;
+                ui.horizontal_wrapped(|ui| {
+                    ui.colored_label(MINT, label(&id));
+                    if ui.add_enabled(i > 0, Button::new("Earlier")).clicked() {
+                        shift = -1;
+                    }
+                    if ui
+                        .add_enabled(i + 1 < list.len(), Button::new("Later"))
+                        .clicked()
+                    {
+                        shift = 1;
+                    }
+                    remove = ui.button("Remove").clicked();
+                });
+                if remove {
+                    b.toggle(&id, hammer);
+                    self.editor.priority = None;
+                } else if shift != 0 {
+                    b.shift(&id, shift);
+                }
+            } else {
+                self.editor.priority = None;
+            }
+        }
         if b.boons.len() < 8 {
             ui.label(
                 RichText::new("Suggested next")
@@ -415,8 +482,26 @@ impl App {
                 .collect()
         };
         ids.sort_by_key(|s| (goal_slot(s).is_none(), label(s)));
+        if !hammer {
+            ui.horizontal_wrapped(|ui| {
+                for (kind, title) in [
+                    (Browse::All, "All"),
+                    (Browse::Fits, "Fits"),
+                    (Browse::Core, "Core"),
+                    (Browse::Support, "Support"),
+                ] {
+                    ui.selectable_value(&mut self.editor.browse, kind, title);
+                }
+            });
+            ids.retain(|id| self.editor.browse.shows(&b, id));
+        }
+        let mut jump = std::mem::take(&mut self.editor.focus_catalog);
         if ids.is_empty() {
-            ui.label("Install Hades II to browse more boons.");
+            ui.label(if !hammer && self.editor.browse != Browse::All {
+                "No matching boons. Try All."
+            } else {
+                "Install Hades II to browse more boons."
+            });
         }
         ui.horizontal_wrapped(|ui| {
             for id in ids {
@@ -426,8 +511,31 @@ impl App {
                 } else {
                     goal_slot(&id).unwrap_or("Support")
                 };
-                if card(ui, &id, slot, selected, w).clicked() {
-                    b.toggle(&id, hammer)
+                let swap = (!hammer).then(|| b.replacing(&id)).flatten();
+                let full = !selected
+                    && swap.is_none()
+                    && if hammer {
+                        b.hammers.len() >= 2
+                    } else {
+                        b.boons.len() >= 8
+                    };
+                let detail = if full {
+                    "Full · remove a goal".into()
+                } else if let Some(old) = swap {
+                    format!("Swap {}", label(old))
+                } else if selected {
+                    format!("{slot} · remove")
+                } else {
+                    slot.into()
+                };
+                let response = card(ui, &id, &detail, selected, w);
+                if jump {
+                    jump = false;
+                    response.request_focus();
+                    response.scroll_to_me(Some(Align::Center));
+                }
+                if response.clicked() && !full {
+                    b.toggle(&id, hammer);
                 }
             }
         });
@@ -445,8 +553,7 @@ impl App {
                     match builds::import(&self.editor.input, index) {
                         Ok(draft) => {
                             b = draft;
-                            self.editor.editing = None;
-                            self.editor.notice.clear();
+                            self.editor.start(b.clone(), None);
                         }
                         Err(e) => self.editor.notice = e.to_string(),
                     }
