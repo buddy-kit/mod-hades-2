@@ -19,6 +19,8 @@
 
 ### Fixed
 
+- In-game — Read the last complete observer frame before the Bridge exits, including when a pick arrives just before shutdown.
+
 - In-game — Recover complete events from interrupted recordings. Retain rapid health and armor changes, separate restored runs, and match early offers to the next checkpoint before recording them.
 
 - Desktop + In-game — Separate raw damage, gate payments and capped attacker totals. Report usable Magick and identify chain lightning, Ω blades and urn damage.

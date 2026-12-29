@@ -285,14 +285,13 @@ fn run(dir: &Path, child: &mut Option<std::process::Child>, once: bool) -> Resul
             tmp.persist(dir.join("buddy-reveal-v1.txt"))?;
             renewed = Some(Instant::now());
         }
-        if let Some(proc) = child
-            && let Some(status) = proc.try_wait()?
-        {
-            ensure!(status.success(), "game exited with {status}");
-            return Ok(());
-        }
+        let exit = child.as_mut().map(|p| p.try_wait()).transpose()?.flatten();
         if let Some(update) = frame(&path, &mut stamp) {
             let _ = tx.try_send(update);
+        }
+        if let Some(status) = exit {
+            ensure!(status.success(), "game exited with {status}");
+            return Ok(());
         }
         if let Ok(meta) = input.metadata()
             && meta.is_file()
