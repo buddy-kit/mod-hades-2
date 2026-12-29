@@ -47,39 +47,74 @@ pub fn read(f: &File) -> Result<Vec<Night>> {
             "invalid checkpoint row"
         );
         let n: Night = serde_json::from_slice(&line)?;
+        validate(&n)?;
         ensure!(
-            n.number > 0
-                && n.combat.as_ref().is_none_or(crate::combat::Combat::valid)
-                && n.traits.len() <= 512
-                && n.live
-                    .as_ref()
-                    .and_then(|l| l.prompt.as_ref())
-                    .is_none_or(|p| {
-                        let d = &p.decision;
-                        d.options.len() <= 32
-                            && d.options.iter().all(crate::model::Offer::valid_details)
-                            && d.held.len() <= 512
-                            && d.prices.len() <= 32
-                            && p.health_costs.len() <= 32
-                            && p.estimates.len() <= d.options.len()
-                            && p.estimates.iter().all(|s| s.len() <= 160)
-                            && p.best.as_ref().is_none_or(|a| a.index < d.options.len())
-                    })
-                && n.screens.len() <= 256
-                && n.screens.iter().all(|s| s.options.len() <= 32
-                    && s.options.iter().all(crate::model::Offer::valid_details))
-                && rows.first().is_none_or(|r| r.number == n.number),
-            "invalid night"
+            rows.first().is_none_or(|r| r.number == n.number),
+            "mixed nights"
         );
         rows.push(n);
     }
     ensure!(!rows.is_empty(), "empty segment");
     Ok(rows)
 }
+fn validate(n: &Night) -> Result<()> {
+    ensure!(
+        n.number > 0
+            && n.combat.as_ref().is_none_or(crate::combat::Combat::valid)
+            && n.traits.len() <= 512
+            && n.live
+                .as_ref()
+                .and_then(|l| l.prompt.as_ref())
+                .is_none_or(|p| {
+                    let d = &p.decision;
+                    d.options.len() <= 32
+                        && d.options.iter().all(crate::model::Offer::valid_details)
+                        && d.held.len() <= 512
+                        && d.prices.len() <= 32
+                        && p.health_costs.len() <= 32
+                        && p.estimates.len() <= d.options.len()
+                        && p.estimates.iter().all(|s| s.len() <= 160)
+                        && p.best.as_ref().is_none_or(|a| a.index < d.options.len())
+                })
+            && n.screens.len() <= 256
+            && n.screens.iter().all(|s| s.options.len() <= 32
+                && s.options.iter().all(crate::model::Offer::valid_details)),
+        "invalid night"
+    );
+    Ok(())
+}
+
+// Only the lock holder recovers interrupted local streams. The wire reader stays strict.
+fn recover(path: &Path) -> Result<()> {
+    let source = File::open(path)?;
+    if read(&source).is_ok() {
+        return finish(path);
+    }
+    ensure!(source.metadata()?.len() <= 16 << 20, "oversize recovery");
+    let bytes = fs::read(path)?;
+    let cut = bytes
+        .iter()
+        .rposition(|b| *b == b'\n')
+        .context("no complete frames")?
+        + 1;
+    ensure!(cut < bytes.len(), "invalid complete frame");
+    let dir = path.parent().unwrap();
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    tmp.write_all(&bytes[..cut])?;
+    tmp.as_file().sync_all()?;
+    read(&File::open(tmp.path())?)?;
+    let backups = dir.parent().unwrap().join("interrupted");
+    fs::create_dir_all(&backups)?;
+    let backup = backups.join(path.file_name().unwrap());
+    fs::hard_link(path, &backup)?;
+    tmp.persist_noclobber(path.with_extension("archive"))?;
+    fs::remove_file(path)?;
+    Ok(())
+}
 fn finish(path: &Path) -> Result<()> {
     let target = path.with_extension("archive");
-    ensure!(!target.exists(), "archive exists");
-    fs::rename(path, target)?;
+    fs::hard_link(path, target)?;
+    fs::remove_file(path)?;
     Ok(())
 }
 pub struct Recorder {
@@ -102,9 +137,9 @@ impl Recorder {
             let path = e.path();
             if valid(&e.file_name().to_string_lossy(), ".jsonl")
                 && e.file_type()?.is_file()
-                && read(&File::open(&path)?).is_ok()
+                && let Err(e) = recover(&path)
             {
-                finish(&path)?;
+                eprintln!("Preserving unfinished recording: {e}");
             }
         }
         Ok(Self {
@@ -126,6 +161,7 @@ impl Recorder {
         Ok(())
     }
     fn append(&mut self, slot: u32, n: &Night) -> Result<()> {
+        validate(n)?;
         let mut row = serde_json::to_vec(n)?;
         row.push(b'\n');
         ensure!(row.len() <= 256 << 10, "large checkpoint");
@@ -138,7 +174,14 @@ impl Recorder {
             }
         }
         if let Some((_, p, last, count)) = &mut self.active {
-            File::options().append(true).open(p)?.write_all(&row)?;
+            let mut file = File::options().append(true).open(&*p)?;
+            let len = file.metadata()?.len();
+            if let Err(e) = file.write_all(&row) {
+                if file.set_len(len).is_err() {
+                    self.active = None;
+                }
+                return Err(e.into());
+            }
             *last = n.clone();
             *count += 1;
         } else {
@@ -223,6 +266,45 @@ impl Drop for Recorder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn interruption_recovers_only_valid_rows_without_overwriting_history() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let root = home.path();
+        let dir = library(root).originals;
+        fs::create_dir_all(&dir)?;
+        let path = dir.join("night-abc123.jsonl");
+        let mut bytes = serde_json::to_vec(&Night {
+            number: 42,
+            ..Default::default()
+        })?;
+        bytes.extend_from_slice(b"\n{\"num");
+        fs::write(&path, &bytes)?;
+        assert!(read(&File::open(&path)?).is_err());
+        let bad = dir.join("night-bad123.jsonl");
+        fs::write(&bad, b"{}\n{")?;
+        drop(Recorder::open(root)?);
+        assert_eq!(
+            fs::read(root.join("interrupted/night-abc123.jsonl"))?,
+            bytes
+        );
+        assert!(!path.exists());
+        assert_eq!(fs::read(&bad)?, b"{}\n{");
+        let archive = path.with_extension("archive");
+        let rows = read(&File::open(&archive)?)?;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].number, 42);
+        fs::write(
+            &path,
+            serde_json::to_string(&Night {
+                number: 43,
+                ..Default::default()
+            })? + "\n",
+        )?;
+        drop(Recorder::open(root)?);
+        assert_eq!(read(&File::open(&archive)?)?, rows);
+        assert!(path.exists());
+        Ok(())
+    }
     #[test]
     fn preexisting_save_alone_never_creates_a_replay() -> Result<()> {
         let t = tempfile::tempdir()?;
