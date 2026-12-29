@@ -6,11 +6,26 @@ use std::collections::BTreeSet;
 pub(super) struct Transport {
     next: Option<Instant>,
     fast: bool,
-    offers: bool,
+    view: View,
     pub(super) jump: bool,
     marks: BTreeSet<usize>,
     error: bool,
 }
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+enum View {
+    #[default]
+    Key,
+    Offers,
+    Marks,
+    All,
+}
+const VIEWS: [(View, &str); 4] = [
+    (View::Key, "Key"),
+    (View::Offers, "Offers"),
+    (View::Marks, "Marks"),
+    (View::All, "All"),
+];
 
 pub(crate) fn clock(seconds: Option<u32>) -> String {
     seconds.map_or("—".into(), |s| format!("{}:{:02}", s / 60, s % 60))
@@ -151,13 +166,70 @@ impl Connections {
             .find(|r| r.live.is_some());
         previous.is_none_or(|prev| !same_offer(prev, n))
     }
-    pub fn step_offer(&mut self, by: isize, screen: &mut usize) {
-        let at = self.index();
-        let to = if by < 0 {
-            (0..at).rev().find(|&i| self.offer_start(i))
-        } else {
-            ((at + 1)..self.frames.len()).find(|&i| self.offer_start(i))
+    fn visible_event(&self, i: usize) -> bool {
+        let Some(n) = self.frames.get(i) else {
+            return false;
         };
+        let marked = self.transport.marks.contains(&i);
+        match self.transport.view {
+            View::Offers => self.offer_start(i),
+            View::Marks => marked,
+            View::All => true,
+            View::Key => {
+                if i == 0 || i + 1 == self.frames.len() || marked || self.offer_start(i) {
+                    return true;
+                }
+                let old = &self.frames[i - 1];
+                old.depth != n.depth
+                    || old.screens.len() < n.screens.len()
+                    || old
+                        .spent_total
+                        .zip(n.spent_total)
+                        .is_some_and(|(a, b)| b > a)
+                    || old.defiance.zip(n.defiance).is_some_and(|(a, b)| a != b)
+                    || old
+                        .health
+                        .zip(n.health)
+                        .is_some_and(|(a, b)| (a[0] <= a[1] / 3) != (b[0] <= b[1] / 3))
+                    || old
+                        .live
+                        .as_ref()
+                        .zip(n.live.as_ref())
+                        .is_some_and(|(a, b)| {
+                            a.picks < b.picks || a.gold.zip(b.gold).is_some_and(|(x, y)| x > y)
+                        })
+            }
+        }
+    }
+    pub fn cycle_view(&mut self) {
+        let i = VIEWS
+            .iter()
+            .position(|v| v.0 == self.transport.view)
+            .unwrap();
+        self.transport.view = VIEWS[(i + 1) % VIEWS.len()].0;
+        self.transport.jump = true;
+    }
+    pub fn view_label(&self) -> &'static str {
+        VIEWS.iter().find(|v| v.0 == self.transport.view).unwrap().1
+    }
+    fn adjacent(&self, by: isize, predicate: impl Fn(usize) -> bool) -> Option<usize> {
+        let at = self.index();
+        if by < 0 {
+            (0..at).rev().find(|&i| predicate(i))
+        } else {
+            ((at + 1)..self.frames.len()).find(|&i| predicate(i))
+        }
+    }
+    pub fn step_room(&mut self, by: isize, screen: &mut usize) {
+        let to = self.adjacent(by, |i| {
+            i == 0 || self.frames[i].depth != self.frames[i - 1].depth
+        });
+        if to.is_some() {
+            self.seek(to, screen)
+        }
+    }
+    pub fn step_offer(&mut self, by: isize, screen: &mut usize) {
+        let to = self.adjacent(by, |i| self.offer_start(i));
         if to.is_some() {
             self.seek(to, screen);
         }
@@ -298,11 +370,9 @@ impl Connections {
         if self.frames.is_empty() {
             return;
         }
-        let at = self
-            .index()
-            .saturating_add_signed(by)
-            .min(self.frames.len() - 1);
-        self.seek(Some(at), screen);
+        if let Some(at) = self.adjacent(by, |i| self.visible_event(i)) {
+            self.seek(Some(at), screen);
+        }
     }
     pub fn follow(&mut self, screen: &mut usize) {
         self.seek(None, screen);
@@ -357,21 +427,14 @@ impl Connections {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().button_padding = vec2(6., 3.);
-                ui.label(
-                    RichText::new(super::super::RUN_HISTORY)
-                        .font(heading(18.))
-                        .color(GOLD),
-                );
-                if ui.selectable_label(!self.transport.offers, "All").clicked() {
-                    self.transport.offers = false;
-                    self.transport.jump = true;
-                }
-                if ui
-                    .selectable_label(self.transport.offers, "Offers")
-                    .clicked()
-                {
-                    self.transport.offers = true;
-                    self.transport.jump = true;
+                for (view, name) in VIEWS {
+                    if ui
+                        .selectable_label(self.transport.view == view, name)
+                        .clicked()
+                    {
+                        self.transport.view = view;
+                        self.transport.jump = true;
+                    }
                 }
             });
             self.event_rows(ui, screen)
@@ -381,23 +444,16 @@ impl Connections {
         let at = self.index();
         let jump = std::mem::take(&mut self.transport.jump);
         let mut next = None;
-        let offers = self.transport.offers;
-        let focus = if offers {
-            (0..=at)
-                .rev()
-                .find(|&i| i < self.frames.len() && self.offer_start(i))
-        } else {
-            Some(at)
-        };
+        let focus = (0..=at).rev().find(|&i| self.visible_event(i));
         ScrollArea::vertical()
-            .id_salt(("events", offers))
+            .id_salt(("events", self.transport.view))
             .animated(false)
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.;
                 let mut empty = true;
                 for (i, n) in self.frames.iter().enumerate() {
-                    if offers && !self.offer_start(i) {
+                    if !self.visible_event(i) {
                         continue;
                     }
                     empty = false;
@@ -476,7 +532,14 @@ impl Connections {
                     }
                 }
                 if empty {
-                    ui.colored_label(MUTED, "No recorded offers");
+                    ui.colored_label(
+                        MUTED,
+                        match self.transport.view {
+                            View::Marks => "Mark an event to find it here.",
+                            View::Offers => "No recorded offers",
+                            _ => "No recorded events",
+                        },
+                    );
                 }
             });
         if next.is_some() {
@@ -545,7 +608,7 @@ impl Connections {
         if let Some(next) = self.transport.next
             && next <= Instant::now()
         {
-            self.step_event(1, screen);
+            self.seek(Some((self.index() + 1).min(end)), screen);
             self.schedule();
         }
         let at = self.index();
@@ -624,7 +687,13 @@ impl Connections {
             ));
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(at > 0, Button::new("‹ Earlier")).clicked() {
+            if ui
+                .add_enabled(
+                    self.adjacent(-1, |i| self.visible_event(i)).is_some(),
+                    Button::new("‹ Earlier"),
+                )
+                .clicked()
+            {
                 self.step_event(-1, screen);
             }
             if ui
@@ -647,7 +716,13 @@ impl Connections {
             {
                 self.transport.fast = !self.transport.fast;
             }
-            if ui.add_enabled(at < end, Button::new("Later ›")).clicked() {
+            if ui
+                .add_enabled(
+                    self.adjacent(1, |i| self.visible_event(i)).is_some(),
+                    Button::new("Later ›"),
+                )
+                .clicked()
+            {
                 self.step_event(1, screen);
             }
             if ui
@@ -689,6 +764,34 @@ mod tests {
         rows
     }
 
+    #[test]
+    fn filter_steps_skip_samples_but_keep_rooms_bookmarks_and_critical_health() {
+        let mut c = Connections::default();
+        for (depth, hp) in [(1, 100), (1, 95), (1, 27), (2, 27), (2, 23), (2, 17)] {
+            c.frames.push(Night {
+                depth: Some(depth),
+                health: Some([hp, 100]),
+                ..Default::default()
+            });
+        }
+        let mut screen = 0;
+        c.step_event(-1, &mut screen);
+        assert_eq!(c.index(), 3);
+        c.step_event(-1, &mut screen);
+        assert_eq!(c.index(), 2);
+        c.step_room(1, &mut screen);
+        assert_eq!(c.index(), 3);
+        c.cycle_view();
+        c.step_event(-1, &mut screen);
+        assert_eq!(c.index(), 3);
+        c.transport.marks.insert(1);
+        c.cycle_view();
+        c.step_event(-1, &mut screen);
+        assert_eq!(c.index(), 1);
+        c.cycle_view();
+        c.step_event(1, &mut screen);
+        assert_eq!(c.index(), 2);
+    }
     #[test]
     fn paused_clock_and_older_files() {
         let rows = frames();
