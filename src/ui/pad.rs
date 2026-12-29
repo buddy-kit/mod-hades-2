@@ -40,6 +40,7 @@ pub(super) struct Pad {
     back: bool,
     add: bool,
     analyze: bool,
+    filter: bool,
     connected: bool,
 }
 const KEYS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -⌫✓";
@@ -116,6 +117,7 @@ impl Pad {
             self.back = true
         }
         self.analyze = edge(7);
+        self.filter = edge(8);
         if edge(3) {
             self.add = true;
         }
@@ -252,10 +254,9 @@ impl App {
                             .split_whitespace()
                             .next()
                             .unwrap_or("");
-                        ui.colored_label(MINT, format!("{mark} · mark   L3 · analysis"));
-                        ui.label(
-                            "← → events   ↑ ↓ offers   Triggers · runs   Back · follow   Bumpers · pages",
-                        );
+                        let (vertical,back)=if self.connections.analyze {("rooms","close")} else {("offers","follow")};
+                        ui.colored_label(MINT, format!("{mark} mark   L3 analysis   R3 {}",self.connections.view_label()));
+                        ui.label(format!("← → events   ↑ ↓ {vertical}   Triggers runs   Back {back}   Bumpers pages"));
                     } else if self.tab == Tab::Settings {
                         ui.colored_label(MINT, names.rsplit_once("   ").map_or(names, |s| s.0));
                         ui.label("D-pad · move / adjust    Triggers · sections    Bumpers · pages");
@@ -277,7 +278,16 @@ impl App {
             if std::mem::take(&mut pad.analyze) {
                 self.connections.analyze ^= true;
             }
+            if std::mem::take(&mut pad.filter) {
+                self.connections.cycle_view();
+            }
             match pad.focus.take() {
+                Some(FocusDirection::Up) if self.connections.analyze => {
+                    self.connections.step_room(-1, &mut self.screen)
+                }
+                Some(FocusDirection::Down) if self.connections.analyze => {
+                    self.connections.step_room(1, &mut self.screen)
+                }
                 Some(FocusDirection::Up) => self.connections.step_offer(-1, &mut self.screen),
                 Some(FocusDirection::Down) => self.connections.step_offer(1, &mut self.screen),
                 Some(FocusDirection::Left) => self.connections.step_event(-1, &mut self.screen),
@@ -285,7 +295,11 @@ impl App {
                 _ => (),
             }
             if pad.back {
-                self.connections.follow(&mut self.screen);
+                if self.connections.analyze {
+                    self.connections.analyze = false;
+                } else {
+                    self.connections.follow(&mut self.screen);
+                }
             }
             if pad.add {
                 self.connections.mark();
@@ -353,6 +367,23 @@ mod tests {
         }
     }
 
+    #[test]
+    fn history_stick_clicks_filter_and_back_exits_analysis_first() {
+        let ctx = Context::default();
+        let mut app = App::default();
+        let mut pad = Pad::default();
+        let mut input = RawInput::default();
+        for button in [7, 8, 1] {
+            let mut s = Sample::default();
+            s.keys[button] = true;
+            pad.process(&mut input, s);
+            let _ = ctx.run(std::mem::take(&mut input), |ctx| {
+                app.controls(ctx, &mut pad)
+            });
+            assert_eq!(app.connections.analyze, button != 1);
+        }
+        assert_eq!(app.connections.view_label(), "Offers");
+    }
     #[test]
     fn settings_browse_adjust_and_restore_focus() {
         use buddy_plugin_api::General;

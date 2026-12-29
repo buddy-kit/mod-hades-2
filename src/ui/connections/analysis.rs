@@ -184,13 +184,13 @@ fn reconsider(rows: &[Night], custom: Option<&builds::Build>) -> Option<Prompt> 
     Some(menu)
 }
 
-fn graph(ui: &mut Ui, rows: &[Night]) {
+fn graph(ui: &mut Ui, rows: &[Night]) -> Option<usize> {
     ui.horizontal_wrapped(|ui| {
         ui.colored_label(MINT, "Health");
         ui.colored_label(GOLD, "Usable Magick");
         ui.colored_label(MUTED, "·  % of capacity over recorded time");
     });
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 80.), Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 80.), Sense::click());
     let p = ui.painter();
     p.rect_filled(rect, 4., PANEL);
     let first = rows.iter().find_map(|r| r.seconds).unwrap_or_default();
@@ -224,18 +224,46 @@ fn graph(ui: &mut Ui, rows: &[Night]) {
             if let Some(from) = prev[i] {
                 p.line_segment([from, pt], Stroke::new(1.7_f32, [MINT, GOLD][i]));
             }
+            if prev[i].is_none() {
+                p.circle_filled(pt, 2., [MINT, GOLD][i]);
+            }
             prev[i] = Some(pt)
         }
     }
+    let pointer = response
+        .hover_pos()
+        .or_else(|| response.interact_pointer_pos())?;
+    let (i, x) = rows
+        .iter()
+        .enumerate()
+        .filter_map(|(i, n)| {
+            Some((
+                i,
+                rect.left() + rect.width() * n.seconds?.saturating_sub(first) as f32 / span as f32,
+            ))
+        })
+        .min_by(|a, b| (a.1 - pointer.x).abs().total_cmp(&(b.1 - pointer.x).abs()))?;
+    p.vline(x, rect.y_range(), Stroke::new(1_f32, IVORY));
+    let n = &rows[i];
+    let mut info = clock(n.seconds);
+    if let Some([hp, max]) = n.health {
+        info += &format!("  ·  {hp}/{max} HP");
+    }
+    if let Some(m) = n.combat.as_ref().and_then(|c| c.mana) {
+        info += &format!("  ·  {m} Magick");
+    }
+    let clicked = response.clicked();
+    response.on_hover_text(info);
+    clicked.then_some(i)
 }
 
 impl Connections {
-    pub fn analysis(&self, ui: &mut Ui, custom: Option<&builds::Build>) {
+    pub fn analysis(&mut self, ui: &mut Ui, custom: Option<&builds::Build>, screen: &mut usize) {
         let Some(rows) = self.frames.get(..=self.index()) else {
             return;
         };
         let Some(n) = rows.last() else { return };
-        graph(ui, rows);
+        let mut jump = graph(ui, rows);
         if let Some(p) = PLANS.iter().find(|p| p.aspect == n.aspect) {
             builds::run(p, custom, |p| {
                 let goals = p
@@ -316,11 +344,20 @@ impl Connections {
                 id.map_or_else(String::new, |v| label(v)),
                 reward
             );
-            ui.colored_label(MINT, title);
+            if ui
+                .link(RichText::new(title).color(MINT))
+                .on_hover_text("Jump to room start")
+                .clicked()
+            {
+                jump = Some(start);
+            }
             for line in room(section) {
                 ui.label(line);
             }
             end = start;
+        }
+        if jump.is_some() {
+            self.seek(jump, screen);
         }
     }
 }
@@ -392,7 +429,7 @@ fn private_archive_analysis() -> anyhow::Result<()> {
     let ctx = Context::default();
     crate::ui::art::setup(&ctx);
     let _ = ctx.run(RawInput::default(), |ctx| {
-        CentralPanel::default().show(ctx, |ui| view.analysis(ui, None));
+        CentralPanel::default().show(ctx, |ui| view.analysis(ui, None, &mut 0));
     });
     Ok(())
 }
