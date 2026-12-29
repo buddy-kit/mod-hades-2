@@ -180,6 +180,7 @@ impl Prompt {
             "Fuse",
             "ManaCost",
             "TooltipCost",
+            "TooltipManaReservation",
             "Duration",
             "StrikeChance",
             "MaxStrikes",

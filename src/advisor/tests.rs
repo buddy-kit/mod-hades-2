@@ -452,3 +452,30 @@ fn large_shop_takes_one_revive_and_one_heal_without_overflow() {
         .unwrap();
     assert!(!only.reason.contains(" + "));
 }
+
+#[test]
+fn prime_cost_respects_usable_capacity_instead_of_current_magick() {
+    let mut c = crate::combat::Combat {
+        mana: Some(0),
+        max_mana: Some(100),
+        available_mana: Some(20),
+        ..Default::default()
+    };
+    let mut p = evaluate_combat(
+        Kind::Boon,
+        &[],
+        &["ArmorBoon", "ReserveManaHitShieldBoon"],
+        &c,
+    );
+    p.decision.health = Some([15, 80]);
+    p.decision.options[1]
+        .details
+        .insert("TooltipManaReservation".into(), "25000".into());
+    p.evaluate(None, Some([0, 2]), Some(&c), None);
+    assert!(p.best.is_none());
+    assert!(p.estimates.iter().all(|e| e.contains("only 20 available")));
+    c.available_mana = Some(25);
+    p.evaluate(None, Some([0, 2]), Some(&c), None);
+    assert_eq!(p.best.unwrap().index, 1);
+    assert!(p.estimates[1].contains("0 usable"));
+}

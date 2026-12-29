@@ -132,6 +132,7 @@ game.CloseStoreScreen()
 game.GameState={CompletedRunsCache=4,Resources={Money=170}}
 game.CurrentRun.RunDepthCache=2
 game.CurrentRun.CurrentRoom={Name="F_Combat04"}
+screen.Components.PurchaseButton2.Data={Name="ReserveManaHitShieldBoon",ExtractData={TooltipManaReservation=25}}
 game.CurrentRun.GameplayTime=70
 game.CurrentRun.Hero.LastStands={{}}
 game.CurrentRun.Hero.MaxLastStands=2
@@ -148,6 +149,7 @@ end
 local live=readframe()
 assert(live:find("BUDDY2|5|F_Combat04|2|70|100/100|1/2",1,true),live)
 assert(live:find(",90|boon|",1,true) and live:find("ApolloWeaponBoon"),live)
+assert(live:find("TooltipManaReservation/25000",1,true),live)
 assert(select("#",game.ManaDelta(-5))==3)
 game.CloseUpgradeChoiceScreen()
 frame()

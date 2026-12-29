@@ -9,6 +9,7 @@ use crate::{
 #[derive(Default)]
 pub struct Impact {
     pub points: i32,
+    pub unavailable: bool,
     pub detail: String,
     pub reason: String,
 }
@@ -70,7 +71,41 @@ pub fn assess(
     };
     d.options
         .iter()
-        .map(|o| model.row(d, o).unwrap_or_default())
+        .map(|o| {
+            let mut effect = model.row(d, o).unwrap_or_default();
+            if d.kind != Kind::Boon || o.blocked {
+                return effect;
+            }
+            let cost = match o.id.as_str() {
+                "ArmorBoon" => Some(o.metric("TooltipCost").unwrap_or(30000)),
+                "FocusLightningBoon" => Some(o.metric("TooltipCost").unwrap_or(50000)),
+                "ReserveManaHitShieldBoon" => o.metric("TooltipManaReservation"),
+                _ => None,
+            };
+            if let Some((cost, available)) = cost.zip(run.available_mana.or(run.max_mana)) {
+                let cost = cost.div_ceil(1000);
+                if cost > available {
+                    return Impact {
+                        unavailable: true,
+                        detail: format!("Prime {cost} · only {available} available"),
+                        ..Default::default()
+                    };
+                }
+                if o.id != "FocusLightningBoon" {
+                    let left = available - cost;
+                    let prefix = if effect.detail.is_empty() {
+                        String::new()
+                    } else {
+                        format!("{} · ", effect.detail)
+                    };
+                    effect.detail = format!("{prefix}Prime {cost} · {left} usable");
+                    if left < 25 && risk < 60 {
+                        effect.points = (effect.points - 20).max(0);
+                    }
+                }
+            }
+            effect
+        })
         .collect()
 }
 
@@ -116,6 +151,7 @@ impl Model<'_> {
         let pct = |n: f64| format!("{:.0}%", n * 100.);
         let impact = |points, detail: String, reason: String| {
             Some(Impact {
+                unavailable: false,
                 points,
                 detail,
                 reason,
@@ -304,9 +340,9 @@ impl Model<'_> {
                 );
             }
             "HeavyArmorBoon" => return protect(52, format!("+{} Armor", 50 + 25 * tier)),
-            "ArmorBoon" => return protect(36, format!("+{} Armor/room · Prime 30", 10 + 5 * tier)),
+            "ArmorBoon" => return protect(36, format!("+{} Armor/room", 10 + 5 * tier)),
             "EncounterStartDefenseBuffBoon" => return protect(30, "Temporary Armor".into()),
-            "ReserveManaHitShieldBoon" => return protect(50, "Block 1 hit/room · Prime".into()),
+            "ReserveManaHitShieldBoon" => return protect(50, "Block 1 hit/room".into()),
             "HephaestusManaBoon" => {
                 let shave = 1 + tier;
                 let saved = self
@@ -439,7 +475,7 @@ impl Model<'_> {
                 )
             }
             "FocusLightningBoon" => {
-                let cost = o.metric("TooltipCost").unwrap_or(50000) / 1000;
+                let cost = o.metric("TooltipCost").unwrap_or(50000).div_ceil(1000);
                 let usable = self.run.available_mana.or(self.run.max_mana)?;
                 let hits = event("AttackSamples").unwrap_or_default()
                     + event("SpecialSamples").unwrap_or_default();

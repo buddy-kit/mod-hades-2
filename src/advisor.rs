@@ -215,6 +215,7 @@ impl Decision {
             .enumerate()
             .filter(|(i, o)| {
                 !o.blocked
+                    && impacts.get(*i).is_none_or(|v| !v.unavailable)
                     && !o
                         .metric("Have")
                         .zip(o.metric("Requires"))
